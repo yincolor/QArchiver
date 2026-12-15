@@ -21,6 +21,11 @@
 #include "utils/Logger.h"
 #include "utils/ProcessRunner.h"
 
+#ifdef QARCHIVER_HAS_LIBARCHIVE
+#include <archive.h>
+#include <archive_entry.h>
+#endif
+
 // Magic Number signatures (design doc 4.3.2).  Compile-time byte arrays
 // avoid runtime QByteArray::fromHex allocations.
 // 魔数签名（设计文档 4.3.2）。使用编译期字节数组，
@@ -38,6 +43,14 @@ constexpr std::array<std::uint8_t, 3> kSigBzip2   = {0x42, 0x5a, 0x68};
 constexpr std::array<std::uint8_t, 6> kSigXz      = {0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00};
 constexpr std::array<std::uint8_t, 4> kSigZstd    = {0x28, 0xb5, 0x2f, 0xfd};
 constexpr std::array<std::uint8_t, 5> kSigTar     = {0x75, 0x73, 0x74, 0x61, 0x72}; // "ustar" at 257
+constexpr std::array<std::uint8_t, 4> kSigRpm     = {0xed, 0xab, 0xee, 0xdb};
+constexpr std::array<std::uint8_t, 8> kSigAr      = {0x21, 0x3c, 0x61, 0x72, 0x63, 0x68, 0x3e, 0x0a}; // "!<arch>\n"
+constexpr std::array<std::uint8_t, 4> kSigCab     = {0x4d, 0x53, 0x43, 0x46}; // "MSCF"
+constexpr std::array<std::uint8_t, 6> kSigCpioNew = {0x30, 0x37, 0x30, 0x37, 0x30, 0x31}; // "070701"
+constexpr std::array<std::uint8_t, 6> kSigCpioCrc = {0x30, 0x37, 0x30, 0x37, 0x30, 0x32}; // "070702"
+constexpr std::array<std::uint8_t, 6> kSigCpioOdc = {0x30, 0x37, 0x30, 0x37, 0x30, 0x37}; // "070707"
+constexpr std::array<std::uint8_t, 2> kSigCpioBinLe = {0xc7, 0x71};
+constexpr std::array<std::uint8_t, 2> kSigCpioBinBe = {0x71, 0xc7};
 
 // Disc images keep their signature in sector 16 (offset 0x8000), far beyond
 // the 512 bytes sampled for the other formats.
@@ -118,6 +131,82 @@ bool isTarHeader(const QByteArray &header)
     return sum == stored;
 }
 
+bool looksLikeLha(const QByteArray &head)
+{
+    // LHA headers carry a method marker such as "-lh5-"/"-lz4-" at offset 2
+    // (level 0/1 header size field) or at offset 0 for level 2 headers.
+    if (head.size() >= 7 && head.mid(2, 3).startsWith("-lh")) {
+        return true;
+    }
+    if (head.size() >= 7 && head.mid(2, 3).startsWith("-lz")) {
+        return true;
+    }
+    return false;
+}
+
+// A .deb is an ar archive whose first members include debian-binary and/or
+// data.tar.*; a plain static library (.a) shares the ar magic but not these
+// member names, so checking the first 512 bytes avoids misclassifying it.
+bool looksLikeDebianAr(const QByteArray &head)
+{
+    if (head.size() < 68
+        || !std::equal(kSigAr.begin(), kSigAr.end(),
+                       reinterpret_cast<const std::uint8_t *>(head.constData()))) {
+        return false;
+    }
+    // Member names live at offsets 8, 68, ... in the ar header.  The sampled
+    // 512 bytes cover several members for ordinary packages.
+    for (int offset = 8; offset + 16 <= head.size(); offset += 60) {
+        const QByteArray name = head.mid(offset, 16);
+        if (name.startsWith("debian-binary")
+            || name.startsWith("data.tar")
+            || name.startsWith("control.tar")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+#ifdef QARCHIVER_HAS_LIBARCHIVE
+// Probe the first decompressed 512 bytes in-process with libarchive's raw
+// reader; returns false and sets *probed=false when libarchive cannot open
+// the stream (so the caller can fall back to the 7-Zip subprocess).
+bool probeTarWithLibArchive(const QString &filePath, bool *probed)
+{
+    *probed = false;
+    struct archive *reader = archive_read_new();
+    if (!reader) {
+        return false;
+    }
+    archive_read_support_filter_all(reader);
+    archive_read_support_format_raw(reader);
+    const QByteArray nativePath = QFile::encodeName(filePath);
+    if (archive_read_open_filename(reader, nativePath.constData(), 64 * 1024)
+        != ARCHIVE_OK) {
+        archive_read_free(reader);
+        return false;
+    }
+    struct archive_entry *entry = nullptr;
+    if (archive_read_next_header(reader, &entry) != ARCHIVE_OK) {
+        archive_read_free(reader);
+        return false;
+    }
+    QByteArray head;
+    char buffer[512];
+    while (head.size() < 512) {
+        const la_ssize_t n = archive_read_data(
+            reader, buffer, static_cast<size_t>(512 - head.size()));
+        if (n <= 0) {
+            break;
+        }
+        head.append(buffer, static_cast<int>(n));
+    }
+    archive_read_free(reader);
+    *probed = true;
+    return isTarHeader(head);
+}
+#endif
+
 bool isTarCompressedStream(const QString &sevenZip, const QString &filePath)
 {
     QProcess process;
@@ -166,6 +255,14 @@ ArchiveFormat resolveStreamFormat(const QString &filePath,
     if (isTarSuffix) {
         return tarFormat;
     }
+
+#ifdef QARCHIVER_HAS_LIBARCHIVE
+    bool probed = false;
+    const bool tarViaLibArchive = probeTarWithLibArchive(filePath, &probed);
+    if (probed) {
+        return tarViaLibArchive ? tarFormat : streamFormat;
+    }
+#endif
 
     const QString sevenZip = ProcessRunner::resolveToolPath(QStringLiteral("7z"));
     if (sevenZip.isEmpty()) {
@@ -317,6 +414,18 @@ ArchiveFormat MimeTypeHelper::detect(const QString &filePath)
     if (matchMagic(head, kSigRar5, 0)) return ArchiveFormat::Rar5;
     if (matchMagic(head, kSigRar4, 0)) return ArchiveFormat::Rar4;
     if (matchMagic(head, kSig7z, 0))   return ArchiveFormat::SevenZip;
+    if (matchMagic(head, kSigRpm, 0))  return ArchiveFormat::Rpm;
+    if (looksLikeDebianAr(head))       return ArchiveFormat::Deb;
+    if (matchMagic(head, kSigAr, 0))   return ArchiveFormat::Ar;
+    if (matchMagic(head, kSigCab, 0))  return ArchiveFormat::Cab;
+    if (matchMagic(head, kSigCpioNew, 0)
+        || matchMagic(head, kSigCpioCrc, 0)
+        || matchMagic(head, kSigCpioOdc, 0)
+        || matchMagic(head, kSigCpioBinLe, 0)
+        || matchMagic(head, kSigCpioBinBe, 0)) {
+        return ArchiveFormat::Cpio;
+    }
+    if (looksLikeLha(head))            return ArchiveFormat::Lzh;
     if (matchMagic(head, kSigZip, 0)
         || matchMagic(head, kSigZipEmpty, 0)
         || matchMagic(head, kSigZipSpan, 0)) {

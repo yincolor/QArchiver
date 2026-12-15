@@ -43,6 +43,10 @@ private slots:
     void legacyNameEncodingIsDecoded();
     void legacyBig5NamesAreDecoded();
     void explicitEncodingHintWins();
+    void debPackageRoundTrip();
+    void hiddenEntriesExtracted();
+    void permissionRestoration();
+    void zstdStreamViaLibArchive();
 
 private:
     struct Result {
@@ -420,6 +424,56 @@ void TestLibArchive::tarXzRoundTrip()
     QVERIFY(containsPath(entries, QStringLiteral("src/a.txt")));
 }
 
+// Hidden files and directories in an archive must be extracted, both for a
+// full extraction and when a hidden directory is selected explicitly.
+// 压缩包内的隐藏文件和目录必须被解压，完整解压与显式选择隐藏目录都需正确。
+void TestLibArchive::hiddenEntriesExtracted()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString srcDir = QDir(temp.path()).filePath(QStringLiteral("hidden-src"));
+    QVERIFY(writeFile(QDir(srcDir).filePath(QStringLiteral(".hidden")),
+                      QByteArrayLiteral("secret")));
+    QVERIFY(writeFile(QDir(srcDir).filePath(
+                          QStringLiteral(".config/app/settings.ini")),
+                      QByteArrayLiteral("setting")));
+    QVERIFY(writeFile(QDir(srcDir).filePath(QStringLiteral("visible.txt")),
+                      QByteArrayLiteral("plain")));
+
+    const QString archive = temp.filePath(QStringLiteral("hidden.zip"));
+    QVERIFY(runTool(m_7z, {QStringLiteral("a"), QStringLiteral("-bso0"),
+                           QStringLiteral("-bsp0"), QStringLiteral("-tzip"),
+                           archive, srcDir}));
+
+    LibArchiveBackend backend(ArchiveFormat::Zip);
+    backend.openArchive(archive);
+
+    const QString dest = temp.filePath(QStringLiteral("out"));
+    ExtractOptions options;
+    options.destDir = dest;
+    const Result extracted = extract(backend, options);
+    QVERIFY2(extracted.success, qPrintable(extracted.message));
+    const QString root = QDir(dest).filePath(QStringLiteral("hidden-src"));
+    QCOMPARE(readFile(QDir(root).filePath(QStringLiteral(".hidden"))),
+             QByteArrayLiteral("secret"));
+    QCOMPARE(readFile(QDir(root).filePath(
+                 QStringLiteral(".config/app/settings.ini"))),
+             QByteArrayLiteral("setting"));
+
+    LibArchiveBackend selectedBackend(ArchiveFormat::Zip);
+    selectedBackend.openArchive(archive);
+    const QString selectedDest = temp.filePath(QStringLiteral("selected"));
+    ExtractOptions selectedOptions;
+    selectedOptions.destDir = selectedDest;
+    selectedOptions.selectedFiles = {
+        QStringLiteral("hidden-src/.config/app/settings.ini")};
+    const Result selected = extract(selectedBackend, selectedOptions);
+    QVERIFY2(selected.success, qPrintable(selected.message));
+    QCOMPARE(readFile(QDir(selectedDest).filePath(
+                 QStringLiteral("hidden-src/.config/app/settings.ini"))),
+             QByteArrayLiteral("setting"));
+}
+
 // Infer the output name for a pure gzip stream.
 // 为纯 gzip 流推断输出名称。
 void TestLibArchive::gzipStreamName()
@@ -785,6 +839,185 @@ void TestLibArchive::explicitEncodingHintWins()
     QVERIFY2(extracted.success, qPrintable(extracted.message));
     QCOMPARE(readFile(QDir(dest).filePath(QStringLiteral("中文.txt"))),
              QByteArrayLiteral("big5"));
+}
+
+// A .deb exposes its data.tar.* payload at the root and its control members
+// under DEBIAN/ (like file-roller); raw ar members stay hidden and package
+// permissions survive extraction.
+// .deb 将 data.tar.* 载荷暴露在根目录，控制信息放在 DEBIAN/ 下（与
+// file-roller 一致）；ar 原始成员不可见，包内权限正确恢复。
+void TestLibArchive::debPackageRoundTrip()
+{
+    const QString dpkgDeb = QStandardPaths::findExecutable(QStringLiteral("dpkg-deb"));
+    if (dpkgDeb.isEmpty()) {
+        QSKIP("dpkg-deb is required to build the .deb fixture");
+    }
+
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString pkgRoot = temp.filePath(QStringLiteral("pkg"));
+    const QString binDir = QDir(pkgRoot).filePath(QStringLiteral("usr/bin"));
+    const QString shareDir = QDir(pkgRoot).filePath(QStringLiteral("usr/share/pkg"));
+    QVERIFY(QDir().mkpath(binDir));
+    QVERIFY(QDir().mkpath(shareDir));
+    QVERIFY(QDir().mkpath(QDir(pkgRoot).filePath(QStringLiteral("DEBIAN"))));
+
+    QVERIFY(writeFile(QDir(binDir).filePath(QStringLiteral("tool")),
+                      QByteArrayLiteral("#!/bin/sh\necho tool\n")));
+    QVERIFY(writeFile(QDir(shareDir).filePath(QStringLiteral("data.txt")),
+                      QByteArrayLiteral("deb payload")));
+    QVERIFY(writeFile(QDir(pkgRoot).filePath(QStringLiteral("DEBIAN/control")),
+                      QByteArrayLiteral("Package: qarchiver-test\n"
+                                        "Version: 1.0\n"
+                                        "Architecture: all\n"
+                                        "Maintainer: test <test@example.com>\n"
+                                        "Description: test package\n")));
+#ifndef Q_OS_WIN
+    QCOMPARE(::chmod(QFile::encodeName(QDir(binDir).filePath(QStringLiteral("tool"))).constData(), 0755), 0);
+    QCOMPARE(::chmod(QFile::encodeName(shareDir).constData(), 0750), 0);
+#endif
+
+    const QString debPath = temp.filePath(QStringLiteral("test.deb"));
+    QVERIFY2(runTool(dpkgDeb, {QStringLiteral("--build"), pkgRoot, debPath}),
+             "failed to create the .deb fixture");
+
+    LibArchiveBackend backend(ArchiveFormat::Deb);
+    backend.openArchive(debPath);
+    QList<ArchiveEntry> entries;
+    const Result listed = list(backend, {}, &entries);
+    QVERIFY2(listed.success, qPrintable(listed.message));
+    QVERIFY(containsPath(entries, QStringLiteral("usr/bin/tool")));
+    QVERIFY(containsPath(entries, QStringLiteral("usr/share/pkg/data.txt")));
+    QVERIFY(containsPath(entries, QStringLiteral("DEBIAN/control")));
+    for (const ArchiveEntry &entry : entries) {
+        QVERIFY2(!entry.path.startsWith(QStringLiteral("control.tar")),
+                 qPrintable(entry.path));
+        QVERIFY2(!entry.path.startsWith(QStringLiteral("data.tar")),
+                 qPrintable(entry.path));
+        QVERIFY2(!entry.path.startsWith(QStringLiteral("debian-binary")),
+                 qPrintable(entry.path));
+    }
+
+    const QString dest = temp.filePath(QStringLiteral("out"));
+    ExtractOptions options;
+    options.destDir = dest;
+    options.overwrite = OverwritePolicy::Always;
+    const Result extracted = extract(backend, options);
+    QVERIFY2(extracted.success, qPrintable(extracted.message));
+    QCOMPARE(readFile(QDir(dest).filePath(QStringLiteral("usr/share/pkg/data.txt"))),
+             QByteArrayLiteral("deb payload"));
+    QVERIFY(readFile(QDir(dest).filePath(QStringLiteral("DEBIAN/control")))
+                .contains("Package: qarchiver-test"));
+#ifndef Q_OS_WIN
+    struct stat st {};
+    QCOMPARE(::stat(QFile::encodeName(QDir(dest).filePath(QStringLiteral("usr/bin/tool"))).constData(), &st), 0);
+    QCOMPARE(static_cast<int>(st.st_mode & 0777), 0755);
+    QCOMPARE(::stat(QFile::encodeName(QDir(dest).filePath(QStringLiteral("usr/share/pkg"))).constData(), &st), 0);
+    QCOMPARE(static_cast<int>(st.st_mode & 0777), 0750);
+#endif
+}
+
+// POSIX permission bits are restored across the temp->destination move, while
+// special bits are stripped and read-only directories are applied last.
+// 权限位在临时目录移动到目标后恢复，特殊位被剥离，只读目录最后应用。
+void TestLibArchive::permissionRestoration()
+{
+#ifdef Q_OS_WIN
+    QSKIP("Unix mode bits are not available on Windows");
+#else
+    if (m_tar.isEmpty()) {
+        QSKIP("tar is required to build the permission fixture");
+    }
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString tree = temp.filePath(QStringLiteral("tree"));
+    QVERIFY(QDir().mkpath(QDir(tree).filePath(QStringLiteral("readonly"))));
+    const QString plain = QDir(tree).filePath(QStringLiteral("plain.txt"));
+    const QString script = QDir(tree).filePath(QStringLiteral("run.sh"));
+    const QString nested = QDir(tree).filePath(QStringLiteral("readonly/nested.txt"));
+    const QString setuid = QDir(tree).filePath(QStringLiteral("setuid.bin"));
+    QVERIFY(writeFile(plain, QByteArrayLiteral("plain")));
+    QVERIFY(writeFile(script, QByteArrayLiteral("#!/bin/sh\n")));
+    QVERIFY(writeFile(nested, QByteArrayLiteral("nested")));
+    QVERIFY(writeFile(setuid, QByteArrayLiteral("suid")));
+    QCOMPARE(::chmod(QFile::encodeName(plain).constData(), 0644), 0);
+    QCOMPARE(::chmod(QFile::encodeName(script).constData(), 0755), 0);
+    QCOMPARE(::chmod(QFile::encodeName(nested).constData(), 0600), 0);
+    QCOMPARE(::chmod(QFile::encodeName(QDir(tree).filePath(QStringLiteral("readonly"))).constData(), 0555), 0);
+    QCOMPARE(::chmod(QFile::encodeName(setuid).constData(), 04755), 0);
+    QCOMPARE(::chmod(QFile::encodeName(tree).constData(), 0755), 0);
+
+    const QString archive = temp.filePath(QStringLiteral("modes.tar"));
+    QVERIFY2(runTool(m_tar, {QStringLiteral("-cf"), archive, QStringLiteral("-C"),
+                             temp.path(), QStringLiteral("tree")}),
+             "failed to create the permission tar fixture");
+
+    LibArchiveBackend backend(ArchiveFormat::Tar);
+    backend.openArchive(archive);
+    QList<ArchiveEntry> entries;
+    const Result listed = list(backend, {}, &entries);
+    QVERIFY2(listed.success, qPrintable(listed.message));
+
+    const QString dest = temp.filePath(QStringLiteral("out"));
+    ExtractOptions options;
+    options.destDir = dest;
+    options.overwrite = OverwritePolicy::Always;
+    const Result extracted = extract(backend, options);
+    QVERIFY2(extracted.success, qPrintable(extracted.message));
+
+    auto modeOf = [&dest](const QString &relative) {
+        struct stat st {};
+        const QByteArray path = QFile::encodeName(QDir(dest).filePath(relative));
+        if (::stat(path.constData(), &st) != 0) {
+            return -1;
+        }
+        return static_cast<int>(st.st_mode & 07777);
+    };
+    QCOMPARE(modeOf(QStringLiteral("tree/plain.txt")), 0644);
+    QCOMPARE(modeOf(QStringLiteral("tree/run.sh")), 0755);
+    QCOMPARE(modeOf(QStringLiteral("tree/readonly/nested.txt")), 0600);
+    QCOMPARE(modeOf(QStringLiteral("tree/readonly")), 0555);
+    QCOMPARE(modeOf(QStringLiteral("tree/setuid.bin")), 0755);
+#endif
+}
+
+// When libarchive can decode zstd, raw .zst streams are listed and extracted
+// in-process with the same inferred member name as the listing.
+// libarchive 可解码 zstd 时，.zst 流在进程内列表和解压，
+// 解压文件名与列表中的推断名称一致。
+void TestLibArchive::zstdStreamViaLibArchive()
+{
+    if (!LibArchiveBackend::supportsZstd()) {
+        QSKIP("libarchive was built without zstd support");
+    }
+    const QString zstd = QStandardPaths::findExecutable(QStringLiteral("zstd"));
+    if (zstd.isEmpty()) {
+        QSKIP("system zstd is not available for the fixture");
+    }
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString source = temp.filePath(QStringLiteral("plain.txt"));
+    QVERIFY(writeFile(source, QByteArrayLiteral("zstd stream payload")));
+    const QString archive = temp.filePath(QStringLiteral("plain.txt.zst"));
+    QVERIFY(runTool(zstd, {QStringLiteral("-q"), QStringLiteral("-f"),
+                           source, QStringLiteral("-o"), archive}));
+
+    LibArchiveBackend backend(ArchiveFormat::Zstd);
+    backend.openArchive(archive);
+    QList<ArchiveEntry> entries;
+    const Result listed = list(backend, {}, &entries);
+    QVERIFY2(listed.success, qPrintable(listed.message));
+    QCOMPARE(entries.size(), 1);
+    QCOMPARE(entries.first().path, QStringLiteral("plain.txt"));
+
+    const QString dest = temp.filePath(QStringLiteral("out"));
+    ExtractOptions options;
+    options.destDir = dest;
+    options.overwrite = OverwritePolicy::Always;
+    const Result extracted = extract(backend, options);
+    QVERIFY2(extracted.success, qPrintable(extracted.message));
+    QCOMPARE(readFile(QDir(dest).filePath(QStringLiteral("plain.txt"))),
+             QByteArrayLiteral("zstd stream payload"));
 }
 
 QTEST_GUILESS_MAIN(TestLibArchive)

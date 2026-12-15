@@ -4,7 +4,9 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QLabel>
 #include <QSet>
+#include <QStackedWidget>
 #include <QTreeWidget>
 #include <QtTest>
 
@@ -17,6 +19,7 @@ private slots:
     void localPlacesDoNotRepeatPaths();
     void subdirectoryKeepsAncestorSelected();
     void outsideHomeSelectsFileSystemPlace();
+    void archiveSummaryUsesStructuredLeftAlignedRows();
 };
 
 namespace {
@@ -100,6 +103,52 @@ void TestFolderPane::outsideHomeSelectsFileSystemPlace()
             .filePath(QStringLiteral("qarchiver-test-outside-home"));
     pane.setCurrentLocalPath(outside);
     QCOMPARE(tree->currentItem(), rootPlace);
+}
+
+void TestFolderPane::archiveSummaryUsesStructuredLeftAlignedRows()
+{
+    ArchiveFolderPane pane;
+    ArchiveStats stats;
+    stats.archivePath = QStringLiteral("/tmp/example.zip");
+    stats.format = ArchiveFormat::Zip;
+    stats.archiveSize = 1234;
+    stats.fileCount = 2;
+    stats.folderCount = 1;
+    stats.unpackedSize = 4096;
+    stats.modified = QDateTime::currentDateTime();
+    stats.canModify = true;
+    stats.backendName = QStringLiteral("TestBackend");
+
+    pane.setArchiveInfo(stats);
+    pane.setSelection({});
+
+    auto *stack = pane.findChild<QStackedWidget *>();
+    QVERIFY(stack);
+    QCOMPARE(stack->currentIndex(), 0);
+
+    auto *name = pane.findChild<QLabel *>(QStringLiteral("ModernDetailsName"));
+    QVERIFY(name);
+    QCOMPARE(name->text(), QStringLiteral("example.zip"));
+    QVERIFY(!(name->alignment() & Qt::AlignHCenter));
+
+    const QList<QLabel *> values =
+        pane.findChildren<QLabel *>(QStringLiteral("ModernDetailsValue"));
+    QVERIFY(!values.isEmpty());
+    bool sawContents = false;
+    for (QLabel *value : values) {
+        QVERIFY(!(value->alignment() & Qt::AlignHCenter));
+        QVERIFY2(!value->text().contains(QLatin1Char('\n')),
+                 "detail values must be single fields, not multiline blobs");
+        if (value->text().contains(QStringLiteral("2 files"))
+            || value->text().contains(QStringLiteral("2 个文件"))) {
+            sawContents = true;
+        }
+    }
+    QVERIFY(sawContents);
+
+    pane.clear();
+    QCOMPARE(stack->currentIndex(), 0);
+    QVERIFY(name->text() != QStringLiteral("example.zip"));
 }
 
 QTEST_MAIN(TestFolderPane)

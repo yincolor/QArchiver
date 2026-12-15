@@ -99,6 +99,28 @@ public:
                                      OverwritePolicy overwrite,
                                      bool preservePaths = true);
 
+    // Copy a file, symlink or directory tree recursively into @p destination.
+    // Hidden entries are included and existing targets are replaced.
+    // 将文件、符号链接或目录树递归复制到目标路径；包含隐藏项并替换已有目标。
+    static bool copyEntryRecursively(const QString &source,
+                                     const QString &destination,
+                                     QString *error = nullptr);
+
+    // Stage entries below @p targetDir (an archive-internal directory) inside
+    // @p stagingRoot.  When @p sourceRoot is set, sourceFiles are relative
+    // paths below it and their relative layout is preserved; otherwise each
+    // source is placed under its basename.  The relative paths to pass to
+    // 7-Zip are returned through @p stagedRelativePaths.
+    // 将条目暂存到暂存目录中的内部目标目录下。sourceRoot 非空时保留 sourceFiles
+    // 的相对布局，否则按基本名称放置；通过 stagedRelativePaths 返回供 7-Zip
+    // 使用的相对路径。
+    static bool stageEntriesForTarget(const QStringList &sourceFiles,
+                                      const QString &sourceRoot,
+                                      const QString &targetDir,
+                                      const QString &stagingRoot,
+                                      QStringList *stagedRelativePaths,
+                                      QString *error = nullptr);
+
     // Create a temporary extraction directory: destDir/.tmp_extract_<uuid>/
     // 创建临时解压目录：destDir/.tmp_extract_<uuid>/
     static QString createTempExtractDir(const QString &destDir);

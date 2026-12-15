@@ -57,6 +57,13 @@ FileTypeHelper::Kind FileTypeHelper::kindFor(const QString &fileName, bool isDir
         return Kind::Iso;
     }
 
+    // Debian/RPM packages are openable archives now, but keep their package
+    // icon and description rather than the generic archive icon.
+    // Debian/RPM 包现在可打开，但仍保留安装包图标与描述，不归入通用压缩包。
+    if (suffix == QStringLiteral("deb") || suffix == QStringLiteral("rpm")) {
+        return Kind::Package;
+    }
+
     // Archive suffixes (including compound ones and split volumes) come from
     // FormatRegistry.  formatFromSuffix()/isSplitVolume() understand the
     // normalized forms (partNN.rar, r00, zip.001), while archiveLikeSuffixes()
@@ -258,7 +265,16 @@ QString FileTypeHelper::description(const QString &fileName, bool isDir)
     case Kind::Design:       return tr("Design file");
     case Kind::Subtitle:     return tr("Subtitle");
     case Kind::ThreeD:       return tr("3D / CAD file");
-    case Kind::Package:      return tr("Package");
+    case Kind::Package: {
+        const QString suffix = FormatRegistry::kindSuffix(fileName);
+        if (suffix == QLatin1String("deb")) {
+            return tr("Debian package");
+        }
+        if (suffix == QLatin1String("rpm")) {
+            return tr("RPM package");
+        }
+        return tr("Package");
+    }
     case Kind::Other:        break;
     }
     return tr("File");
@@ -339,6 +355,12 @@ QString FileTypeHelper::formatLabel(ArchiveFormat format)
     case ArchiveFormat::Xz:       return QStringLiteral("XZ");
     case ArchiveFormat::Zstd:     return QStringLiteral("ZST");
     case ArchiveFormat::Iso:      return QStringLiteral("ISO");
+    case ArchiveFormat::Deb:      return QStringLiteral("DEB");
+    case ArchiveFormat::Rpm:      return QStringLiteral("RPM");
+    case ArchiveFormat::Cpio:     return QStringLiteral("CPIO");
+    case ArchiveFormat::Cab:      return QStringLiteral("CAB");
+    case ArchiveFormat::Ar:       return QStringLiteral("AR");
+    case ArchiveFormat::Lzh:      return QStringLiteral("LZH");
     case ArchiveFormat::Unknown:  break;
     }
     return tr("Unknown");

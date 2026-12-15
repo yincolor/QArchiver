@@ -76,6 +76,39 @@ Options parse(QCoreApplication &app)
         QStringLiteral("Open the created archive after compression succeeds."));
     parser.addOption(openAfterOption);
 
+    // Headless archive operations for scripts/tests.
+    // 供脚本/测试使用的无界面压缩包操作。
+    const QCommandLineOption listOption(
+        QStringLiteral("list"),
+        QStringLiteral("List the entries of <archive> and exit."),
+        QStringLiteral("archive"));
+    parser.addOption(listOption);
+    const QCommandLineOption extractOption(
+        QStringLiteral("extract"),
+        QStringLiteral("Extract <archive> and exit."),
+        QStringLiteral("archive"));
+    parser.addOption(extractOption);
+    const QCommandLineOption extractToOption(
+        QStringLiteral("extract-to"),
+        QStringLiteral("Destination directory for --extract."),
+        QStringLiteral("dir"));
+    parser.addOption(extractToOption);
+    const QCommandLineOption testOption(
+        QStringLiteral("test"),
+        QStringLiteral("Test the integrity of <archive> and exit."),
+        QStringLiteral("archive"));
+    parser.addOption(testOption);
+    const QCommandLineOption addOption(
+        QStringLiteral("add"),
+        QStringLiteral("Add the positional files to <archive> and exit."),
+        QStringLiteral("archive"));
+    parser.addOption(addOption);
+    const QCommandLineOption passwordOption(
+        QStringLiteral("password"),
+        QStringLiteral("Password for encrypted --list/--extract/--test/--add."),
+        QStringLiteral("password"));
+    parser.addOption(passwordOption);
+
     // Association helpers used by the Windows installer/uninstaller.
     // Windows 安装器/卸载器使用的文件关联辅助选项。
     const QCommandLineOption registerAssocOption(
@@ -104,6 +137,34 @@ Options parse(QCoreApplication &app)
     options.oneClick = parser.isSet(oneClickOption);
     options.preferences = parser.isSet(preferencesOption);
     options.benchmark = parser.isSet(benchmarkOption);
+    const bool hasList = parser.isSet(listOption);
+    const bool hasExtract = parser.isSet(extractOption);
+    const bool hasTest = parser.isSet(testOption);
+    const bool hasAdd = parser.isSet(addOption);
+    const int actionCount = int(hasList) + int(hasExtract)
+        + int(hasTest) + int(hasAdd);
+    if (actionCount > 1) {
+        parser.showHelp(1);
+    }
+    if (hasList) {
+        options.cliAction = CommandLine::CliAction::List;
+        options.cliArchive = parser.value(listOption);
+    } else if (hasExtract) {
+        options.cliAction = CommandLine::CliAction::Extract;
+        options.cliArchive = parser.value(extractOption);
+    } else if (hasTest) {
+        options.cliAction = CommandLine::CliAction::Test;
+        options.cliArchive = parser.value(testOption);
+    } else if (hasAdd) {
+        options.cliAction = CommandLine::CliAction::Add;
+        options.cliArchive = parser.value(addOption);
+    }
+    if (parser.isSet(extractToOption)) {
+        options.extractDest = parser.value(extractToOption);
+    }
+    if (parser.isSet(passwordOption)) {
+        options.password = parser.value(passwordOption);
+    }
     if (parser.isSet(compressOption)) {
         options.compressFormat = parser.value(compressOption);
     }

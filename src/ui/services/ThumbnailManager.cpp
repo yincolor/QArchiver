@@ -37,6 +37,20 @@ constexpr int kMaxSourceSize = 512;
 // 缩略图渲染方式变化时递增，避免复用旧缓存。
 constexpr int kThumbnailCacheVersion = 2;
 
+bool isRetryableWithCli(ArchiveErrorCode code)
+{
+    switch (code) {
+    case ArchiveErrorCode::UnsupportedFormat:
+    case ArchiveErrorCode::EncodingError:
+    case ArchiveErrorCode::CorruptedArchive:
+    case ArchiveErrorCode::VolumeMissing:
+    case ArchiveErrorCode::Unknown:
+        return true;
+    default:
+        return false;
+    }
+}
+
 QString cacheRoot()
 {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
@@ -353,58 +367,94 @@ void ThumbnailManager::dispatchThumbnailBatch()
 
                 bool backendSuccess = false;
                 QString errorMessage;
+                const bool viaLibArchive = ArchiveBackendFactory::usesLibArchiveForRead(
+                    first.format, first.archivePath);
                 QTemporaryDir tempDir(QDir(cacheRoot()).filePath(
                     QStringLiteral("extract-XXXXXX")));
+
+                auto runBackend = [&](ArchiveBackend *backend,
+                                      ArchiveErrorCode *errorCode) -> bool {
+                    bool success = false;
+                    QString message;
+                    ArchiveErrorCode code = ArchiveErrorCode::Unknown;
+                    {
+                        std::lock_guard<std::mutex> lock(m_activeBatchMutex);
+                        m_activeBatchBackend = backend;
+                    }
+                    QObject::connect(
+                        backend, &ArchiveBackend::operationFinished,
+                        backend,
+                        [&success, &message](bool ok, const QString &msg) {
+                            success = ok;
+                            if (!ok) {
+                                message = msg;
+                            }
+                        },
+                        Qt::DirectConnection);
+                    QObject::connect(
+                        backend, &ArchiveBackend::errorOccurred,
+                        backend,
+                        [&success, &message, &code](
+                            ArchiveErrorCode errCode, const QString &msg) {
+                            success = false;
+                            code = errCode;
+                            message = msg;
+                        },
+                        Qt::DirectConnection);
+
+                    backend->openArchive(first.archivePath);
+                    ExtractOptions options;
+                    options.destDir = tempDir.path();
+                    options.preservePaths = true;
+                    options.overwrite = OverwritePolicy::Always;
+                    options.password = first.password;
+                    for (const ThumbnailRequest &request : chunk) {
+                        options.selectedFiles << request.entryPath;
+                    }
+                    backend->extract(options);
+                    backend->closeArchive();
+
+                    // Detach before the owner destroys the backend;
+                    // clearArchiveCache() may only cancel a live object.
+                    // 在所有者销毁后端前解除登记；clearArchiveCache()
+                    // 只能对仍存活的对象请求取消。
+                    {
+                        std::lock_guard<std::mutex> lock(m_activeBatchMutex);
+                        m_activeBatchBackend = nullptr;
+                    }
+                    backendSuccess = success;
+                    errorMessage = message;
+                    if (errorCode) {
+                        *errorCode = code;
+                    }
+                    return success;
+                };
 
                 if (tempDir.isValid()) {
                     std::unique_ptr<ArchiveBackend> backend(
                         ArchiveBackendFactory::createForRead(
                             first.format, first.archivePath));
+                    ArchiveErrorCode errorCode = ArchiveErrorCode::Unknown;
                     if (backend) {
-                        {
-                            std::lock_guard<std::mutex> lock(m_activeBatchMutex);
-                            m_activeBatchBackend = backend.get();
-                        }
-                        QObject::connect(
-                            backend.get(), &ArchiveBackend::operationFinished,
-                            backend.get(),
-                            [&backendSuccess, &errorMessage](
-                                bool ok, const QString &message) {
-                                backendSuccess = ok;
-                                if (!ok) {
-                                    errorMessage = message;
-                                }
-                            },
-                            Qt::DirectConnection);
-                        QObject::connect(
-                            backend.get(), &ArchiveBackend::errorOccurred,
-                            backend.get(),
-                            [&backendSuccess, &errorMessage](
-                                ArchiveErrorCode, const QString &message) {
-                                backendSuccess = false;
-                                errorMessage = message;
-                            },
-                            Qt::DirectConnection);
-
-                        backend->openArchive(first.archivePath);
-                        ExtractOptions options;
-                        options.destDir = tempDir.path();
-                        options.preservePaths = true;
-                        options.overwrite = OverwritePolicy::Always;
-                        options.password = first.password;
-                        for (const ThumbnailRequest &request : chunk) {
-                            options.selectedFiles << request.entryPath;
-                        }
-                        backend->extract(options);
-                        backend->closeArchive();
-
-                        // Detach before the unique_ptr destroys the backend;
-                        // clearArchiveCache() may only cancel a live object.
-                        // 在 unique_ptr 销毁后端前解除登记；clearArchiveCache()
-                        // 只能对仍存活的对象请求取消。
-                        {
-                            std::lock_guard<std::mutex> lock(m_activeBatchMutex);
-                            m_activeBatchBackend = nullptr;
+                        runBackend(backend.get(), &errorCode);
+                    }
+                    // Private thumbnail extraction does not go through
+                    // ArchiveManager, so retry once with the CLI backend when
+                    // libarchive cannot read the entry/archive.
+                    // 缩略图私有解压不经过 ArchiveManager；libarchive 无法读取
+                    // 时用命令行后端重试一次。
+                    if (!backendSuccess && viaLibArchive
+                        && isRetryableWithCli(errorCode)
+                        && generation == m_generation.load()) {
+                        LOG_INFO("ThumbnailManager",
+                                 "libarchive could not extract %s; retrying with CLI",
+                                 first.archivePath.toUtf8().constData());
+                        QDir(tempDir.path()).removeRecursively();
+                        QDir().mkpath(tempDir.path());
+                        std::unique_ptr<ArchiveBackend> cliBackend(
+                            ArchiveBackendFactory::create(first.format));
+                        if (cliBackend) {
+                            runBackend(cliBackend.get(), nullptr);
                         }
                     }
                 }

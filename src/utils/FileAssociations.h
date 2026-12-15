@@ -51,6 +51,13 @@ bool unregisterFormats(const QStringList &extensions, QString *error = nullptr);
 // 扩展名是否已注册到 QArchiver 的 ProgID。
 bool isFormatRegistered(const QString &extension);
 
+// Whether QArchiver is currently the default handler for ZIP archives.  Used
+// to decide whether alias extensions (jar/apk/…) may be opened directly from
+// the local browser; otherwise the system default application is kept.
+// QArchiver 当前是否为 ZIP 的默认打开方式。用于决定本地浏览中是否直接用
+// QArchiver 打开别名后缀（jar/apk/…）；否则继续交给系统默认程序。
+bool isDefaultArchiveHandler();
+
 // Open the platform's default-apps page when the dialog needs the user to
 // confirm a default association.  Returns false when no such page exists.
 // 打开平台的默认应用设置页（当系统要求用户确认默认关联时）。

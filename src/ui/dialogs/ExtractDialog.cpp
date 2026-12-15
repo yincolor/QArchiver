@@ -17,8 +17,11 @@
 #include <QSize>
 #include <QFileInfo>
 
+#include "common/FormatRegistry.h"
 #include "core/AppSettings.h"
 #include "ui/icons/IconUtils.h"
+
+#include <QDir>
 
 ExtractDialog::ExtractDialog(const QString &archivePath, QWidget *parent)
     : QDialog(parent)
@@ -28,11 +31,27 @@ ExtractDialog::ExtractDialog(const QString &archivePath, QWidget *parent)
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setMinimumWidth(480);
 
-    QFileInfo fi(archivePath);
+    const QFileInfo fi(archivePath);
+    const QString suggestedFolder = FormatRegistry::stripArchiveExtension(
+        fi.fileName());
 
-    // Default destination: the directory containing the opened archive.
-    // 默认目标：已打开压缩包所在目录。
-    auto *destLabel = new QLabel(tr("Destination:"), this);
+    // Extraction mode: a same-name folder next to the archive (recommended,
+    // matching one-click extraction) or directly into the selected directory.
+    // 解压方式：在压缩包旁创建同名目录（推荐，与一键解压一致），
+    // 或直接解压到所选目录。
+    m_modeCombo = new QComboBox(this);
+    m_modeCombo->addItem(
+        tr("Into a folder named \"%1\" (recommended)").arg(suggestedFolder), 0);
+    m_modeCombo->addItem(tr("Directly into the selected directory"), 1);
+    m_modeCombo->setCurrentIndex(0);
+
+    auto *modeLabel = new QLabel(tr("Extract method:"), this);
+    auto *modeLayout = new QHBoxLayout;
+    modeLayout->addWidget(m_modeCombo, 1);
+
+    // Base destination directory; the final path is shown in the preview.
+    // 基础目标目录；最终路径在预览中显示。
+    auto *destLabel = new QLabel(tr("Extract to:"), this);
     m_destEdit = new QLineEdit(fi.absolutePath(), this);
     auto *browseBtn = new QPushButton(Icons::aero(QStringLiteral("folder.png")),
                                       tr("Browse..."), this);
@@ -41,6 +60,11 @@ ExtractDialog::ExtractDialog(const QString &archivePath, QWidget *parent)
     destLayout->setSpacing(6);
     destLayout->addWidget(m_destEdit);
     destLayout->addWidget(browseBtn);
+
+    m_previewLabel = new QLabel(this);
+    m_previewLabel->setObjectName(QStringLiteral("ExtractDestinationPreview"));
+    m_previewLabel->setWordWrap(true);
+    m_previewLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     m_preservePathsCheck = new QCheckBox(tr("Preserve directory structure"), this);
     m_preservePathsCheck->setChecked(AppSettings::instance().preservePaths());
@@ -82,17 +106,26 @@ ExtractDialog::ExtractDialog(const QString &archivePath, QWidget *parent)
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(browseBtn, &QPushButton::clicked, this, &ExtractDialog::browseDestDir);
+    connect(m_modeCombo, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &ExtractDialog::updateDestinationPreview);
+    connect(m_destEdit, &QLineEdit::textChanged,
+            this, &ExtractDialog::updateDestinationPreview);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(10);
+    layout->addWidget(modeLabel);
+    layout->addLayout(modeLayout);
     layout->addWidget(destLabel);
     layout->addLayout(destLayout);
+    layout->addWidget(m_previewLabel);
     layout->addWidget(m_preservePathsCheck);
     layout->addWidget(m_testBeforeCheck);
     layout->addWidget(m_openAfterCheck);
     layout->addLayout(form);
     layout->addWidget(buttons);
+
+    updateDestinationPreview();
 }
 
 void ExtractDialog::browseDestDir()
@@ -112,10 +145,30 @@ void ExtractDialog::setSelectedFiles(const QStringList &paths)
     }
 }
 
+QString ExtractDialog::finalDestination() const
+{
+    const QString baseDir = m_destEdit->text().trimmed();
+    if (m_modeCombo->currentData().toInt() == 0) {
+        const QString folder = FormatRegistry::stripArchiveExtension(
+            QFileInfo(m_archivePath).fileName());
+        if (!baseDir.isEmpty() && !folder.isEmpty()) {
+            return QDir(baseDir).filePath(folder);
+        }
+    }
+    return baseDir;
+}
+
+void ExtractDialog::updateDestinationPreview()
+{
+    const QString destination = finalDestination();
+    m_previewLabel->setText(
+        tr("Final destination: %1").arg(QDir::toNativeSeparators(destination)));
+}
+
 ExtractOptions ExtractDialog::options() const
 {
     ExtractOptions opts;
-    opts.destDir = m_destEdit->text();
+    opts.destDir = finalDestination();
     opts.selectedFiles = m_selectedFiles;
     opts.preservePaths = m_preservePathsCheck->isChecked();
     opts.openDestAfterFinish = m_openAfterCheck->isChecked();

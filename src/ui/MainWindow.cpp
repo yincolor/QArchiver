@@ -31,6 +31,7 @@
 #include "ui/widgets/ModernNavBar.h"
 #include "ui/widgets/ArchiveFolderPane.h"
 #include "ui/widgets/WelcomePage.h"
+#include "ui/dialogs/ArchivePropertiesDialog.h"
 #include "ui/dialogs/ExtractDialog.h"
 #include "ui/dialogs/CompressDialog.h"
 #include "ui/dialogs/PasswordDialog.h"
@@ -41,10 +42,13 @@
 #include "utils/MimeTypeHelper.h"
 #include "utils/SevenZipTool.h"
 #include "ui/icons/MessageBoxUtils.h"
+#include "utils/FileAssociations.h"
 #include "utils/FileUtils.h"
 #include "ui/icons/FileTypeHelper.h"
 #include "ui/theme/ThemeManager.h"
 
+#include "core/ArchiveInfo.h"
+#include "ui/services/ArchiveClipboard.h"
 #include "core/ArchiveManager.h"
 #include "common/ArchiveError.h"
 #include "common/ArchiveOptions.h"
@@ -64,6 +68,7 @@ MainWindow::MainWindow(QWidget *parent, bool startupContentPending)
     setWindowTitle(tr("QArchiver"));
     setWindowIcon(Icons::modern(QStringLiteral("app-icon.png")));
     setWindowFlag(Qt::FramelessWindowHint, true);
+    setAcceptDrops(true);
     resize(1180, 760);
     setMinimumSize(880, 560);
 
@@ -202,6 +207,11 @@ MainWindow::MainWindow(QWidget *parent, bool startupContentPending)
             m_searchEdit->selectAll();
         }
     });
+
+    if (QClipboard *clipboard = QGuiApplication::clipboard()) {
+        connect(clipboard, &QClipboard::dataChanged, this,
+                [this]() { updateActionsState(); });
+    }
 
     PreviewManager::instance().cleanupStale();
     ThumbnailManager::instance().cleanupStale();
@@ -443,7 +453,7 @@ void MainWindow::showArchivePage()
     }
 }
 
-void MainWindow::showProgressDialog(const QString &title)
+void MainWindow::showProgressDialog(const QString &title, bool modeless)
 {
     if (m_progressDialog) {
         m_progressDialog->close();
@@ -454,9 +464,18 @@ void MainWindow::showProgressDialog(const QString &title)
     // 外壳集成模式下主窗口是隐藏的；把进度对话框设为顶层窗口，确保可见并
     // 获得焦点。
     auto *dlg = new ProgressDialog(m_dialogOnly ? nullptr : this);
+    if (modeless && !m_dialogOnly) {
+        dlg->setModal(false);
+        dlg->setWindowModality(Qt::NonModal);
+    }
     dlg->setOperation(title);
     connect(dlg, &ProgressDialog::cancelled, this, []() {
         ArchiveManager::instance().cancelCurrentOperation();
+    });
+    connect(dlg, &QDialog::rejected, this, []() {
+        if (ArchiveManager::instance().isBusy()) {
+            ArchiveManager::instance().cancelCurrentOperation();
+        }
     });
     m_progressDialog = dlg;
     dlg->show();
@@ -472,6 +491,12 @@ void MainWindow::finishDialogOnly()
     }
     m_dialogOnly = false;
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+}
+
+bool MainWindow::isReadOnlyBusy() const
+{
+    return ArchiveManager::instance().isBusy()
+        && (m_currentOp == UiOp::Extract || m_currentOp == UiOp::Test);
 }
 
 void MainWindow::setBusyIndicatorVisible(bool visible, const QString &text)
@@ -914,7 +939,7 @@ void MainWindow::dropEvent(QDropEvent *event)
         event->accept();
         return;
     }
-    if (!event->mimeData()->hasUrls()) {
+    if (!event->mimeData()->hasUrls() || ArchiveManager::instance().isBusy()) {
         return;
     }
 
@@ -929,18 +954,87 @@ void MainWindow::dropEvent(QDropEvent *event)
         return;
     }
 
-    if (localFiles.size() == 1 && FormatRegistry::isArchivePath(localFiles.first())) {
+    if (ArchiveManager::instance().backend()) {
+        // An open content view always receives dropped files as new entries;
+        // this includes a single archive dropped onto another archive.
+        // 已打开的压缩包内容视图总是把拖入文件作为新条目；
+        // 即使只拖入一个压缩包，也添加到当前压缩包。
+        addFilesToCurrentArchive(
+            localFiles, dropTargetInternalDirectory(event->position().toPoint()));
+        event->acceptProposedAction();
+        return;
+    }
+
+    if (localFiles.size() == 1 && shouldOpenArchiveFile(localFiles.first())) {
         openFile(localFiles.first());
         event->acceptProposedAction();
         return;
     }
 
-    if (ArchiveManager::instance().backend()) {
-        addFilesToCurrentArchive(localFiles);
-    } else {
-        compressPathsWithDialog(localFiles);
-    }
+    compressPathsWithDialog(localFiles);
     event->acceptProposedAction();
+}
+
+bool MainWindow::shouldOpenArchiveFile(const QString &path) const
+{
+    if (FormatRegistry::isArchivePath(path)) {
+        return true;
+    }
+    if (!FormatRegistry::isArchiveAliasPath(path)) {
+        return false;
+    }
+    // Alias suffixes are only trusted after magic confirmation.
+    // 别名后缀只有在魔数确认后才视为压缩包。
+    return MimeTypeHelper::detect(path) != ArchiveFormat::Unknown;
+}
+
+QString MainWindow::dropTargetInternalDirectory(const QPoint &pos) const
+{
+    if (!ArchiveManager::instance().backend() || m_localBrowse) {
+        return QString();
+    }
+    auto normalizeDir = [](const QString &value) {
+        QString path = FileUtils::normalizeEntryPath(value);
+        while (path.endsWith(QLatin1Char('/'))) {
+            path.chop(1);
+        }
+        return path == QStringLiteral(".") ? QString() : path;
+    };
+
+    if (m_folderPane && !m_folderPane->isHidden()
+        && m_folderPane->geometry().contains(pos)) {
+        QString directory;
+        if (m_folderPane->directoryAt(m_folderPane->mapFrom(this, pos),
+                                      &directory)) {
+            return normalizeDir(directory);
+        }
+    }
+
+    if (QAbstractItemView *view = currentContentView()) {
+        const QPoint viewportPos = view->viewport()->mapFrom(this, pos);
+        const QModelIndex index = view->indexAt(viewportPos);
+        if (index.isValid() && !index.data(FileListModel::IsParentRole).toBool()
+            && m_proxyModel && m_model) {
+            const QModelIndex source = m_proxyModel->mapToSource(index);
+            if (const ArchiveEntry *entry = m_model->entryAt(source)) {
+                if (entry->isDir) {
+                    return normalizeDir(entry->path);
+                }
+                QString path = FileUtils::normalizeEntryPath(entry->path);
+                const int slash = path.lastIndexOf(QLatin1Char('/'));
+                return slash < 0 ? QString() : path.left(slash);
+            }
+        }
+    }
+
+    const QString mode = contentViewMode();
+    if (mode == QStringLiteral("tree")) {
+        const QList<ArchiveEntry> entries = selectedEntries();
+        if (entries.size() == 1 && entries.first().isDir) {
+            return normalizeDir(entries.first().path);
+        }
+    }
+    return normalizeDir(m_navCurrentDir);
 }
 
 void MainWindow::showEvent(QShowEvent *event)

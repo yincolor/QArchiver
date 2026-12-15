@@ -18,6 +18,7 @@
 #include "ui/services/PreviewUtils.h"
 #include "ui/services/DragOutManager.h"
 #include "ui/services/UpdateChecker.h"
+#include "ui/services/ArchiveClipboard.h"
 #include "ui/widgets/ArchiveTreeView.h"
 #include "ui/widgets/ArchiveGridView.h"
 #include "ui/widgets/BackgroundWidget.h"
@@ -29,6 +30,7 @@
 #include "ui/widgets/WelcomePage.h"
 #include "ui/dialogs/ExtractDialog.h"
 #include "ui/dialogs/CompressDialog.h"
+#include "ui/dialogs/ArchivePropertiesDialog.h"
 #include "ui/dialogs/PasswordDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/PreferencesDialog.h"
@@ -42,6 +44,7 @@
 #include "ui/icons/FileTypeHelper.h"
 #include "ui/theme/ThemeManager.h"
 
+#include "core/ArchiveInfo.h"
 #include "core/ArchiveManager.h"
 #include "common/ArchiveError.h"
 #include "common/ArchiveOptions.h"
@@ -153,18 +156,24 @@ void MainWindow::showSevenZipFallbackInfo(const SevenZipToolInfo &info)
 void MainWindow::updateActionsState()
 {
     ArchiveBackend *backend = ArchiveManager::instance().backend();
-    const bool busy = ArchiveManager::instance().isBusy();
+    const bool busy = ArchiveManager::instance().isBusy()
+        || m_dragPrepareInProgress;
     const bool hasArchive = (backend != nullptr);
     const bool localBrowse = m_localBrowse && !hasArchive;
     const bool canModify = hasArchive
         && ArchiveManager::instance().canModifyCurrentArchive();
     const bool hasSelection = !selectedEntryPaths().isEmpty();
 
+    const bool readOnlyBusy = isReadOnlyBusy();
     m_openAct->setEnabled(!busy);
     m_newAct->setEnabled(!busy);
     m_extractAct->setEnabled(hasArchive && !busy);
     m_oneClickAct->setEnabled(!busy);
     m_testAct->setEnabled(hasArchive && !busy);
+    m_propertiesAct->setEnabled(hasArchive && (!busy || readOnlyBusy));
+    m_copyAct->setEnabled(hasArchive && hasSelection && !busy);
+    m_pasteAct->setEnabled(canModify && !busy
+                           && ArchiveClipboard::hasValidPayload());
     m_addAct->setEnabled(canModify && !busy);
     m_deleteAct->setEnabled(canModify && hasSelection && !busy);
     m_closeAct->setEnabled(hasArchive && !busy);
@@ -208,8 +217,192 @@ void MainWindow::onTestArchive()
     TestOptions options;
     options.password = m_currentPassword;
     m_currentOp = UiOp::Test;
-    showProgressDialog(tr("Testing Archive..."));
     ArchiveManager::instance().testArchive(options);
+    if (ArchiveManager::instance().isBusy()) {
+        showProgressDialog(tr("Testing Archive..."), true);
+    }
+    updateActionsState();
+}
+
+void MainWindow::onShowProperties()
+{
+    ArchiveBackend *backend = ArchiveManager::instance().backend();
+    if (!backend) {
+        return;
+    }
+    const QList<ArchiveEntry> entries = selectedEntries();
+    const QString archivePath = ArchiveManager::instance().currentPath();
+    if (entries.isEmpty()) {
+        ArchiveStats stats = ArchiveInfo::collect(
+            archivePath, ArchiveManager::instance().currentFormat(),
+            m_model ? m_model->sourceEntries() : QList<ArchiveEntry>{},
+            ArchiveManager::instance().nameEncoding(), backend);
+        stats.canModify = ArchiveManager::instance().canModifyCurrentArchive();
+        stats.readOnly = !stats.canModify;
+        ArchivePropertiesDialog::showArchive(this, stats);
+    } else if (entries.size() == 1) {
+        ArchivePropertiesDialog::showEntry(this, archivePath, entries.first());
+    } else {
+        ArchivePropertiesDialog::showEntries(this, archivePath, entries);
+    }
+}
+
+void MainWindow::onCopyEntries()
+{
+    if (auto *edit = qobject_cast<QLineEdit *>(QApplication::focusWidget())) {
+        edit->copy();
+        return;
+    }
+    auto &manager = ArchiveManager::instance();
+    if (!manager.backend() || m_localBrowse || manager.isBusy()
+        || m_dragPrepareInProgress) {
+        return;
+    }
+    const QStringList paths = selectedEntryPaths();
+    if (paths.isEmpty()) {
+        return;
+    }
+
+    auto &dragOut = DragOutManager::instance();
+    const QList<ArchiveEntry> entries = m_model ? m_model->sourceEntries()
+                                                : QList<ArchiveEntry>{};
+    QString password = m_currentPassword;
+    DragOutPayload payload;
+    m_dragPrepareInProgress = true;
+    updateActionsState();
+    QApplication::setOverrideCursor(Qt::BusyCursor);
+    setBusyIndicatorVisible(true, tr("Preparing files for copy..."));
+    const QMetaObject::Connection progressConnection = connect(
+        &dragOut, &DragOutManager::progressChanged, this,
+        [this](int percent, int total, int, int) {
+            if (total > 0) {
+                setBusyIndicatorVisible(
+                    true, tr("Preparing files for copy... %1%").arg(percent));
+            }
+        });
+    const QMetaObject::Connection messageConnection = connect(
+        &dragOut, &DragOutManager::stageMessage, this,
+        [this](const QString &message) {
+            setBusyIndicatorVisible(true, message);
+        });
+    for (int attempt = 0;; ++attempt) {
+        payload = dragOut.extractForDrag(
+            manager.currentPath(), manager.currentFormat(), entries, paths,
+            password, manager.nameEncoding());
+        if (payload.success || payload.cancelled) {
+            break;
+        }
+        const bool passwordIssue =
+            payload.errorCode == ArchiveErrorCode::PasswordRequired
+            || payload.errorCode == ArchiveErrorCode::WrongPassword;
+        if (!passwordIssue) {
+            break;
+        }
+        if (attempt >= 2) {
+            payload.errorMessage = tr("Too many failed password attempts.");
+            break;
+        }
+        QApplication::restoreOverrideCursor();
+        PasswordDialog pw(this);
+        const bool accepted = pw.exec() == QDialog::Accepted;
+        QApplication::setOverrideCursor(Qt::BusyCursor);
+        if (!accepted) {
+            dragOut.cancel();
+            payload.cancelled = true;
+            payload.success = false;
+            break;
+        }
+        password = pw.password();
+        m_currentPassword = password;
+        if (pw.rememberPassword()) {
+            m_sessionPassword = password;
+        }
+    }
+    disconnect(progressConnection);
+    disconnect(messageConnection);
+    QApplication::restoreOverrideCursor();
+    setBusyIndicatorVisible(false);
+    m_dragPrepareInProgress = false;
+
+    if (!payload.success) {
+        if (!payload.cancelled && !payload.errorMessage.isEmpty()) {
+            MessageBoxUtils::showWarning(this, tr("Copy"), payload.errorMessage);
+        }
+        return;
+    }
+
+    QStringList relativePaths = DragOutManager::pruneNestedPaths(paths);
+    for (QString &path : relativePaths) {
+        path = FileUtils::normalizeEntryPath(path);
+        while (path.endsWith(QLatin1Char('/'))) {
+            path.chop(1);
+        }
+    }
+    relativePaths.removeAll(QString());
+    dragOut.retire(payload);
+    ArchiveClipboard::set(payload.stagingRoot, relativePaths);
+    statusBar()->showMessage(
+        tr("Copied %1 entr%2 to the clipboard")
+            .arg(relativePaths.size())
+            .arg(relativePaths.size() == 1 ? QStringLiteral("y")
+                                           : QStringLiteral("ies")),
+        5000);
+    updateActionsState();
+}
+
+void MainWindow::onPasteEntries()
+{
+    if (auto *edit = qobject_cast<QLineEdit *>(QApplication::focusWidget())) {
+        edit->paste();
+        return;
+    }
+    auto &manager = ArchiveManager::instance();
+    if (!manager.backend() || m_localBrowse || manager.isBusy()
+        || m_dragPrepareInProgress) {
+        return;
+    }
+    if (!manager.canModifyCurrentArchive()) {
+        QMessageBox::information(this, tr("Paste"),
+                                 tr("This archive does not support adding files."));
+        return;
+    }
+    const ArchiveClipboardPayload payload = ArchiveClipboard::get();
+    if (!payload.isValid()) {
+        statusBar()->showMessage(
+            tr("The clipboard does not contain archive entries"), 5000);
+        return;
+    }
+
+    QString targetDir = FileUtils::normalizeEntryPath(m_navCurrentDir);
+    while (targetDir.endsWith(QLatin1Char('/'))) {
+        targetDir.chop(1);
+    }
+    if (targetDir == QStringLiteral(".")) {
+        targetDir.clear();
+    }
+    if (contentViewMode() == QStringLiteral("tree")) {
+        const QList<ArchiveEntry> selected = selectedEntries();
+        if (selected.size() == 1 && selected.first().isDir) {
+            targetDir = FileUtils::normalizeEntryPath(selected.first().path);
+            while (targetDir.endsWith(QLatin1Char('/'))) {
+                targetDir.chop(1);
+            }
+        }
+    }
+
+    AddFilesOptions options;
+    options.archivePath = manager.currentPath();
+    options.sourceFiles = payload.relativePaths;
+    options.sourceRoot = payload.stagingRoot;
+    options.targetDir = targetDir;
+    options.password = m_currentPassword;
+    options.compressionLevel = AppSettings::instance().defaultCompressionLevel();
+    options.followSymlinks = AppSettings::instance().followSymlinks();
+
+    m_currentOp = UiOp::Add;
+    showProgressDialog(tr("Pasting Files..."));
+    manager.addFiles(options);
+    updateActionsState();
 }
 
 void MainWindow::onAddFiles()

@@ -14,7 +14,24 @@ namespace CommandLine {
 
 // Parsed command line options.
 // 解析后的命令行选项。
+enum class CliAction {
+    None,
+    List,
+    Extract,
+    Test,
+    Add
+};
+
 struct Options {
+    // Headless command-line action. / 无界面命令行操作。
+    CliAction cliAction = CliAction::None;
+    // Archive targeted by --list/--extract/--test/--add.
+    // --list/--extract/--test/--add 指定的压缩包。
+    QString cliArchive;
+    // --extract-to destination directory. / --extract-to 目标目录。
+    QString extractDest;
+    // --password value for headless operations. / 无界面操作的密码。
+    QString password;
     // Positional arguments (archive to open or extract). / 位置参数（要打开或解压的压缩包）。
     QStringList archives;
     // --lang value, empty when the option was not given. / --lang 的值，未指定时为空。

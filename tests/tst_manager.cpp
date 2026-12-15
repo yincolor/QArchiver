@@ -90,6 +90,7 @@ private slots:
     void initTestCase();
     void openListExtract();
     void compressOverwritesExistingTarget();
+    void readOnlyFormatCompressionRejected();
     void encrypted7zFallsBackToCli();
     void passwordRetrySucceeds();
     void passwordRetryLimit();
@@ -230,6 +231,31 @@ void TestManager::isoImageIsReadOnly()
     QCOMPARE(extracted.readAll(), QByteArrayLiteral("nested\n"));
 
     manager.closeArchive();
+}
+
+// Read-only formats cannot be created through the compress API.
+// 只读格式不能通过压缩接口创建。
+void TestManager::readOnlyFormatCompressionRejected()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString source = temp.filePath(QStringLiteral("source.txt"));
+    {
+        QFile file(source);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write(QByteArrayLiteral("data")) > 0);
+    }
+    const QString target = temp.filePath(QStringLiteral("target.deb"));
+    ArchiveManager &manager = ArchiveManager::instance();
+    QSignalSpy errorSpy(&manager, &ArchiveManager::errorOccurred);
+    CompressOptions options;
+    options.archivePath = target;
+    options.sourceFiles = {source};
+    manager.compress(options, ArchiveFormat::Deb);
+    QTRY_VERIFY_WITH_TIMEOUT(errorSpy.count() >= 1, 5000);
+    QCOMPARE(errorSpy.first().at(0).value<ArchiveErrorCode>(),
+             ArchiveErrorCode::OperationNotSupported);
+    QVERIFY(!QFileInfo::exists(target));
 }
 
 // Compression replaces an existing target safely.

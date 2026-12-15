@@ -33,6 +33,7 @@
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/PreferencesDialog.h"
 #include "ui/dialogs/BenchmarkDialog.h"
+#include "utils/FileAssociations.h"
 #include "utils/Logger.h"
 #include "utils/MimeTypeHelper.h"
 #include "utils/SevenZipTool.h"
@@ -236,7 +237,7 @@ QStringList MainWindow::selectedLocalPaths() const
 
 void MainWindow::openLocalEntry(const QString &name)
 {
-    if (name.isEmpty()) {
+    if (name.isEmpty() || ArchiveManager::instance().isBusy()) {
         return;
     }
     const QString fullPath = QDir(m_localBrowseDir).filePath(name);
@@ -252,9 +253,17 @@ void MainWindow::openLocalEntry(const QString &name)
     // Archives stay inside QArchiver; everything else opens in the desktop's
     // default application.
     // 压缩包继续由 QArchiver 打开；其他文件交给系统默认程序。
-    if (FormatRegistry::isArchivePath(fullPath)) {
-        openFile(fullPath);
-        return;
+    if (shouldOpenArchiveFile(fullPath)) {
+        const bool alias = !FormatRegistry::isArchivePath(fullPath);
+        // Alias extensions (jar/apk/cbz/...) are only opened here while
+        // QArchiver is the default archive handler; otherwise the user's
+        // system default application keeps handling double-clicks.
+        // 别名后缀（jar/apk/cbz/…）仅当 QArchiver 是默认压缩包打开方式时才
+        // 在此打开，否则继续由系统默认程序处理双击。
+        if (!alias || FileAssociations::isDefaultArchiveHandler()) {
+            openFile(fullPath);
+            return;
+        }
     }
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(fullPath))) {
         MessageBoxUtils::showOpenFailure(this, fullPath);
@@ -344,6 +353,13 @@ void MainWindow::compressPaths(const QStringList &sources, ArchiveFormat format,
     if (format == ArchiveFormat::Unknown) {
         QMessageBox::warning(this, tr("Create Archive"),
                              tr("The requested archive format is not supported."));
+        return;
+    }
+    if (isReadOnlyFormat(format)) {
+        QMessageBox::warning(
+            this, tr("Create Archive"),
+            tr("The %1 format is read-only and cannot be created.")
+                .arg(formatToString(format)));
         return;
     }
 

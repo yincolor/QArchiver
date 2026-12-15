@@ -26,7 +26,13 @@ enum class ArchiveFormat {
     // 新增只读格式追加在末尾，保持已持久化的整数值不变。
     TarZst,     // .tar.zst / .tzst (read-only via 7-Zip)
     Zstd,       // Pure .zst stream (read-only via 7-Zip)
-    Iso         // .iso disc image (read-only: ISO9660 / UDF)
+    Iso,        // .iso disc image (read-only: ISO9660 / UDF)
+    Deb,        // .deb Debian package (read-only, transparent payload view)
+    Rpm,        // .rpm RPM package (read-only, payload view)
+    Cpio,       // .cpio cpio archive (read-only)
+    Cab,        // .cab Microsoft cabinet (read-only)
+    Ar,         // .ar Unix ar archive (read-only)
+    Lzh         // .lzh / .lha LHA archive (read-only)
 };
 
 Q_DECLARE_METATYPE(ArchiveFormat)
@@ -51,6 +57,12 @@ inline QString formatToString(ArchiveFormat fmt)
     case ArchiveFormat::TarBz2:  return QStringLiteral("tar.bz2");
     case ArchiveFormat::TarZst:  return QStringLiteral("tar.zst");
     case ArchiveFormat::Iso:     return QStringLiteral("iso");
+    case ArchiveFormat::Deb:     return QStringLiteral("deb");
+    case ArchiveFormat::Rpm:     return QStringLiteral("rpm");
+    case ArchiveFormat::Cpio:    return QStringLiteral("cpio");
+    case ArchiveFormat::Cab:     return QStringLiteral("cab");
+    case ArchiveFormat::Ar:      return QStringLiteral("ar");
+    case ArchiveFormat::Lzh:     return QStringLiteral("lzh");
     case ArchiveFormat::Zip:     return QStringLiteral("zip");
     case ArchiveFormat::SevenZip:return QStringLiteral("7z");
     case ArchiveFormat::Rar4:    return QStringLiteral("rar (v4)");
@@ -83,6 +95,21 @@ inline bool isStreamFamily(ArchiveFormat fmt)
         || fmt == ArchiveFormat::Zstd;
 }
 
+// Whether a format is read-only and therefore cannot be used for compression.
+// 判断格式是否只读，因而不能用于创建压缩包。
+inline bool isReadOnlyFormat(ArchiveFormat fmt)
+{
+    return fmt == ArchiveFormat::Iso
+        || fmt == ArchiveFormat::Deb
+        || fmt == ArchiveFormat::Rpm
+        || fmt == ArchiveFormat::Cpio
+        || fmt == ArchiveFormat::Cab
+        || fmt == ArchiveFormat::Ar
+        || fmt == ArchiveFormat::Lzh
+        || fmt == ArchiveFormat::TarZst
+        || fmt == ArchiveFormat::Zstd;
+}
+
 // Check whether a format is a RAR variant / 判断是否为 RAR 系列格式
 inline bool isRarFamily(ArchiveFormat fmt)
 {
@@ -107,6 +134,12 @@ inline QString defaultExtension(ArchiveFormat fmt)
     case ArchiveFormat::Xz:       return QStringLiteral(".xz");
     case ArchiveFormat::Zstd:     return QStringLiteral(".zst");
     case ArchiveFormat::Iso:      return QStringLiteral(".iso");
+    case ArchiveFormat::Deb:      return QStringLiteral(".deb");
+    case ArchiveFormat::Rpm:      return QStringLiteral(".rpm");
+    case ArchiveFormat::Cpio:     return QStringLiteral(".cpio");
+    case ArchiveFormat::Cab:      return QStringLiteral(".cab");
+    case ArchiveFormat::Ar:       return QStringLiteral(".ar");
+    case ArchiveFormat::Lzh:      return QStringLiteral(".lzh");
     case ArchiveFormat::Unknown:  return QString();
     }
     return QString();

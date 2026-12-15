@@ -19,6 +19,9 @@ add_library(qarchiver_backends STATIC
     rar/RarBackend.cpp
     rar/RarBackend.h
 
+    package/PackageBackend.cpp
+    package/PackageBackend.h
+
     iso/IsoBackend.cpp
     iso/IsoBackend.h
 

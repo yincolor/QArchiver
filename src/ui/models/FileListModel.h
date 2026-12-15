@@ -65,6 +65,12 @@ public:
     void refreshThumbnail(const QString &entryPath);
     bool isFlatMode() const { return m_flatMode; }
     void setFlatMode(bool flat);
+    // When search is active, list/grid modes show every matching entry from
+    // the whole archive instead of only the current directory.
+    // 搜索激活时，列表/网格模式显示整个压缩包中的全部匹配条目，
+    // 而不是仅当前目录。
+    bool isSearchMode() const { return m_searchMode; }
+    void setSearchMode(bool active);
 
     // Whether flat mode adds the synthetic ".." navigation row.  List mode
     // keeps it; grid mode hides it and relies on the Up action instead.
@@ -123,6 +129,7 @@ private:
     QSet<QString> m_directoryPaths;
     QSet<QString> m_implicitDirectoryPaths;
     bool m_flatMode = false;
+    bool m_searchMode = false;
     bool m_showParentEntry = true;
     bool m_thumbnailsEnabled = false;
     QString m_currentDir;

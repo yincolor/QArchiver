@@ -15,6 +15,7 @@
 #include "ui/services/PreviewManager.h"
 #include "ui/services/PreviewUtils.h"
 #include "ui/services/DragOutManager.h"
+#include "ui/services/ArchiveClipboard.h"
 #include "ui/widgets/ArchiveTreeView.h"
 #include "ui/widgets/ArchiveGridView.h"
 #include "ui/widgets/BackgroundWidget.h"
@@ -38,6 +39,7 @@
 #include "ui/icons/FileTypeHelper.h"
 #include "ui/theme/ThemeManager.h"
 
+#include "core/ArchiveInfo.h"
 #include "core/ArchiveManager.h"
 #include "common/ArchiveError.h"
 #include "common/ArchiveOptions.h"
@@ -104,6 +106,20 @@ void MainWindow::updateSelectionDetails()
 
     const QList<ArchiveEntry> entries = selectedEntries();
     if (m_folderPane) {
+        if (entries.isEmpty()) {
+            ArchiveBackend *backend = ArchiveManager::instance().backend();
+            if (backend) {
+                ArchiveStats stats = ArchiveInfo::collect(
+                    ArchiveManager::instance().currentPath(),
+                    ArchiveManager::instance().currentFormat(),
+                    m_model ? m_model->sourceEntries() : QList<ArchiveEntry>{},
+                    ArchiveManager::instance().nameEncoding(), backend);
+                stats.canModify =
+                    ArchiveManager::instance().canModifyCurrentArchive();
+                stats.readOnly = !stats.canModify;
+                m_folderPane->setArchiveInfo(stats);
+            }
+        }
         m_folderPane->setSelection(entries);
     }
 
@@ -412,12 +428,24 @@ void MainWindow::setSearchText(const QString &text)
         m_modernNavBar->setSearchText(text);
     }
     if (m_searchEdit) {
-        const bool blocked = m_searchEdit->blockSignals(true);
+        const bool wasBlocked = m_searchEdit->blockSignals(true);
         m_searchEdit->setText(text);
-        m_searchEdit->blockSignals(blocked);
+        m_searchEdit->blockSignals(wasBlocked);
     }
+    updateSearchMode();
     if (m_proxyModel) {
         m_proxyModel->setFilterWildcard(text.trimmed());
+    }
+}
+
+void MainWindow::updateSearchMode()
+{
+    if (!m_model) {
+        return;
+    }
+    const bool active = !m_localBrowse && !m_searchText.trimmed().isEmpty();
+    if (m_model->isSearchMode() != active) {
+        m_model->setSearchMode(active);
     }
 }
 
@@ -441,6 +469,9 @@ void MainWindow::updateFolderPaneState()
 
 void MainWindow::onEntryDoubleClicked(const QString &path)
 {
+    if (ArchiveManager::instance().isBusy()) {
+        return;
+    }
     if (m_localBrowse) {
         openLocalEntry(path);
         return;
@@ -551,6 +582,9 @@ void MainWindow::openLocalWith(const QString &path)
 
 void MainWindow::openEntryWith(const QString &path)
 {
+    if (ArchiveManager::instance().isBusy()) {
+        return;
+    }
     if (m_localBrowse) {
         openLocalWith(QDir(m_localBrowseDir).filePath(path));
         return;
@@ -727,6 +761,25 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
     testArchive->setEnabled(backend && !busy);
     connect(testArchive, &QAction::triggered, this, &MainWindow::onTestArchive);
 
+    QAction *properties = menu.addAction(tr("Properties"));
+    properties->setEnabled(backend != nullptr);
+    connect(properties, &QAction::triggered,
+            this, &MainWindow::onShowProperties);
+
+    menu.addSeparator();
+    QAction *copyAction = menu.addAction(tr("Copy"));
+    copyAction->setShortcut(QKeySequence::Copy);
+    copyAction->setEnabled(backend && !selected.isEmpty() && !busy);
+    connect(copyAction, &QAction::triggered,
+            this, &MainWindow::onCopyEntries);
+    QAction *pasteAction = menu.addAction(tr("Paste"));
+    pasteAction->setShortcut(QKeySequence::Paste);
+    pasteAction->setEnabled(backend
+                            && ArchiveManager::instance().canModifyCurrentArchive()
+                            && ArchiveClipboard::hasValidPayload() && !busy);
+    connect(pasteAction, &QAction::triggered,
+            this, &MainWindow::onPasteEntries);
+
     menu.addSeparator();
     menu.addMenu(createSortMenu(&menu));
 
@@ -737,6 +790,7 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
 void MainWindow::onSearchChanged(const QString &text)
 {
     m_searchText = text;
+    updateSearchMode();
     m_proxyModel->setFilterWildcard(text.trimmed());
 }
 

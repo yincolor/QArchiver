@@ -8,6 +8,7 @@
 #include "backends/ArchiveBackend.h"
 #include "backends/iso/IsoBackend.h"
 #include "backends/libarchive/LibArchiveBackend.h"
+#include "backends/package/PackageBackend.h"
 #include "backends/rar/RarBackend.h"
 #include "backends/sevenzip/SevenZipBackend.h"
 #include "backends/sevenzip/ZipBackend.h"
@@ -47,10 +48,18 @@ bool supportsLibArchiveRead(ArchiveFormat fmt)
         return true;
     case ArchiveFormat::TarZst:
     case ArchiveFormat::Zstd:
-        // Keep zstd on the bundled 7-Zip backend; libarchive builds are not
-        // guaranteed to include the zstd filter.
-        // zstd 继续使用内置 7-Zip；不能假定 libarchive 编译时包含 zstd 过滤器。
-        return false;
+        // Only route zstd through libarchive when its zstd filter is available
+        // at runtime; otherwise keep the bundled 7-Zip two-stage path.
+        // 仅当运行时 libarchive 支持 zstd 过滤器时才走进程内路径，
+        // 否则继续使用内置 7-Zip 两阶段解包。
+        return LibArchiveBackend::supportsZstd();
+    case ArchiveFormat::Deb:
+    case ArchiveFormat::Rpm:
+    case ArchiveFormat::Cpio:
+    case ArchiveFormat::Cab:
+    case ArchiveFormat::Ar:
+    case ArchiveFormat::Lzh:
+        return true;
     case ArchiveFormat::Rar4:
     case ArchiveFormat::Rar5:
     case ArchiveFormat::Unknown:
@@ -85,6 +94,15 @@ ArchiveBackend *ArchiveBackendFactory::create(ArchiveFormat fmt)
         return new StreamBackend(fmt);
     case ArchiveFormat::Iso:
         return new IsoBackend();
+    case ArchiveFormat::Deb:
+        return new PackageBackend(ArchiveFormat::Deb);
+    case ArchiveFormat::Rpm:
+        return new PackageBackend(ArchiveFormat::Rpm);
+    case ArchiveFormat::Cpio:
+    case ArchiveFormat::Cab:
+    case ArchiveFormat::Ar:
+    case ArchiveFormat::Lzh:
+        return new ReadOnlySevenZipBackend(fmt);
     case ArchiveFormat::Unknown:
         return nullptr;
     }

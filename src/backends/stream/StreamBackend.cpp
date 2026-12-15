@@ -184,7 +184,7 @@ void StreamBackend::extract(const ExtractOptions &options)
     }
 
     QStringList extractedFiles;
-    QDirIterator it(tempDir, QDir::Files | QDir::NoDotAndDotDot,
+    QDirIterator it(tempDir, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
                     QDirIterator::Subdirectories);
     while (it.hasNext()) {
         extractedFiles << it.next();

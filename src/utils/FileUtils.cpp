@@ -200,7 +200,8 @@ int FileUtils::countFiles(const QStringList &paths)
         if (fi.isFile()) {
             ++count;
         } else if (fi.isDir()) {
-            QDirIterator it(path, QDir::Files | QDir::NoDotAndDotDot,
+            QDirIterator it(path, QDir::Files | QDir::Hidden
+                                    | QDir::NoDotAndDotDot,
                             QDirIterator::Subdirectories);
             while (it.hasNext()) {
                 it.next();
@@ -341,7 +342,7 @@ int FileUtils::moveExtractedContents(const QString &srcDir, const QString &destD
     QList<Item> items;
 
     QDirIterator it(srcDir,
-                    QDir::Files | QDir::Dirs | QDir::System
+                    QDir::Files | QDir::Dirs | QDir::System | QDir::Hidden
                         | QDir::NoDotAndDotDot,
                     QDirIterator::Subdirectories);
     while (it.hasNext()) {
@@ -430,6 +431,148 @@ QString FileUtils::createTempExtractDir(const QString &destDir)
     const QString tempPath = QDir(destDir).absoluteFilePath(tempName);
     QDir().mkpath(tempPath);
     return tempPath;
+}
+
+bool FileUtils::copyEntryRecursively(const QString &source,
+                                     const QString &destination,
+                                     QString *error)
+{
+    const auto fail = [error](const QString &message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+    const QFileInfo info(source);
+    if (!info.exists() && !info.isSymLink()) {
+        return fail(QStringLiteral("source does not exist: %1").arg(source));
+    }
+    const QString destParent = QFileInfo(destination).absolutePath();
+    if (!destParent.isEmpty() && !QDir().mkpath(destParent)) {
+        return fail(QStringLiteral("cannot create %1").arg(destParent));
+    }
+
+    if (info.isSymLink()) {
+        QFile::remove(destination);
+        const QString target = info.symLinkTarget();
+        if (!QFile::link(target, destination)) {
+            return fail(QStringLiteral("cannot create symlink %1").arg(destination));
+        }
+        return true;
+    }
+    if (info.isDir()) {
+        if (!QDir().mkpath(destination)) {
+            return fail(QStringLiteral("cannot create directory %1").arg(destination));
+        }
+        QDirIterator it(source,
+                        QDir::AllEntries | QDir::Hidden | QDir::System
+                            | QDir::NoDotAndDotDot,
+                        QDirIterator::Subdirectories);
+        const QDir sourceDir(source);
+        while (it.hasNext()) {
+            const QString child = it.next();
+            const QString relative = sourceDir.relativeFilePath(child);
+            const QString childDest = QDir(destination).filePath(relative);
+            const QFileInfo childInfo(child);
+            if (childInfo.isSymLink()) {
+                QDir().mkpath(QFileInfo(childDest).absolutePath());
+                QFile::remove(childDest);
+                if (!QFile::link(childInfo.symLinkTarget(), childDest)) {
+                    return fail(QStringLiteral("cannot create symlink %1")
+                                    .arg(childDest));
+                }
+            } else if (childInfo.isDir()) {
+                if (!QDir().mkpath(childDest)) {
+                    return fail(QStringLiteral("cannot create directory %1")
+                                    .arg(childDest));
+                }
+            } else {
+                QFile::remove(childDest);
+                if (!QFile::copy(child, childDest)) {
+                    return fail(QStringLiteral("cannot copy %1").arg(child));
+                }
+                copyMetadata(child, childDest);
+            }
+        }
+        return true;
+    }
+
+    QFile::remove(destination);
+    if (!QFile::copy(source, destination)) {
+        return fail(QStringLiteral("cannot copy %1").arg(source));
+    }
+    copyMetadata(source, destination);
+    return true;
+}
+
+bool FileUtils::stageEntriesForTarget(const QStringList &sourceFiles,
+                                      const QString &sourceRoot,
+                                      const QString &targetDir,
+                                      const QString &stagingRoot,
+                                      QStringList *stagedRelativePaths,
+                                      QString *error)
+{
+    if (!stagedRelativePaths) {
+        return false;
+    }
+    stagedRelativePaths->clear();
+    QString target = normalizeEntryPath(targetDir);
+    while (target.endsWith(QLatin1Char('/'))) {
+        target.chop(1);
+    }
+    if (target == QStringLiteral(".")) {
+        target.clear();
+    }
+    if (target.split(QLatin1Char('/'), Qt::SkipEmptyParts)
+            .contains(QStringLiteral(".."))) {
+        if (error) {
+            *error = QStringLiteral("blocked unsafe target directory");
+        }
+        return false;
+    }
+    if (!QDir().mkpath(stagingRoot)) {
+        if (error) {
+            *error = QStringLiteral("cannot create staging directory");
+        }
+        return false;
+    }
+
+    QDir root(stagingRoot);
+    for (const QString &source : sourceFiles) {
+        QString relative;
+        QString sourcePath;
+        if (!sourceRoot.isEmpty()) {
+            relative = normalizeEntryPath(source);
+            if (relative.isEmpty()
+                || relative.split(QLatin1Char('/'), Qt::SkipEmptyParts)
+                       .contains(QStringLiteral(".."))) {
+                if (error) {
+                    *error = QStringLiteral("blocked unsafe path: %1").arg(source);
+                }
+                return false;
+            }
+            sourcePath = QDir(sourceRoot).filePath(source);
+        } else {
+            const QFileInfo info(source);
+            relative = info.fileName();
+            sourcePath = source;
+        }
+        if (relative.isEmpty()) {
+            continue;
+        }
+        const QString destinationRelative = target.isEmpty()
+            ? relative : target + QLatin1Char('/') + relative;
+        const QString destination = root.filePath(destinationRelative);
+        QString copyError;
+        if (!copyEntryRecursively(sourcePath, destination, &copyError)) {
+            if (error) {
+                *error = copyError;
+            }
+            return false;
+        }
+        stagedRelativePaths->append(destinationRelative);
+    }
+    return !stagedRelativePaths->isEmpty();
 }
 
 QString FileUtils::normalizeEntryPath(const QString &path)

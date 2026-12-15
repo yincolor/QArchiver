@@ -6,7 +6,7 @@
 [![Release](https://github.com/yincolor/QArchiver/actions/workflows/release.yml/badge.svg)](https://github.com/yincolor/QArchiver/releases)
 
 基于 Qt 6 的图形化压缩包管理器：浏览、解压、创建、追加、删除、测试
-7z / zip / tar / gz / bz2 / xz / zst / rar 归档，并可读取 ISO 光盘镜像。默认界面采用现代好压（HaoZip）
+7z / zip / tar / gz / bz2 / xz / zst / rar 归档，并可读取 ISO 光盘镜像、deb/rpm 软件包以及 cpio / cab / ar / lzh(lha) 归档。默认界面采用现代好压（HaoZip）
 风格，可在“偏好设置 → 界面”中即时切回经典布局；支持 Linux x86_64/ARM64
 与 Windows x86_64/ARM64。
 
@@ -42,7 +42,10 @@ git push origin 2.4.1
 
 - 沉浸式无边框标题栏：集成菜单、最小化/最大化/关闭，支持拖动、双击最大化与四边四角拖拽缩放；首次启动自动居中
 - 现代好压风格界面：扁平渐变头部、大号彩色工具栏、文件夹与详细信息面板、
-  Windows 7 风格面包屑路径导航、包内搜索、归档状态摘要
+  Windows 7 风格面包屑路径导航、整个压缩包范围的递归搜索、归档状态摘要；
+  未选中条目时详情面板显示压缩包属性摘要，菜单/右键可打开只读属性对话框
+- 解压对话框：提供“解压到压缩包同名目录（推荐）”与“直接解压到所选目录”两种
+  方式，并实时预览最终目标路径
 - 起始页：现代布局显示拖放区、最近打开列表、打开/一键解压入口和“文件管理”按钮；
   经典布局没有欢迎页，无压缩包时直接以本地文件浏览作为起始页
 - 本地文件管理（现代布局从起始页“文件管理”进入，经典布局启动或切换后自动进入）：
@@ -73,10 +76,26 @@ git push origin 2.4.1
 - 解压：全部或选中条目、覆盖策略（询问/覆盖/跳过/重命名）、密码；自动识别
   GBK/GB18030/Big5/Shift-JIS 等非 UTF-8 文件名编码，无需手动指定
 - 压缩：7z / zip / tar / tar.gz / tar.bz2 / tar.xz / gz / bz2 / xz；系统安装 `rar` 时还可创建 RAR 及 RAR 分卷
-- 读取 `.tar.zst` / `.tzst` / `.zst`（只读，使用内置 7-Zip）
+- 读取 `.tar.zst` / `.tzst` / `.zst`（只读）：libarchive 运行时支持 zstd 时优先进程内流式读取，
+  否则自动使用内置 7-Zip
 - 读取 `.iso` 光盘镜像（ISO9660/Joliet/Rock Ridge 与 UDF，只读）：优先使用
   进程内 libarchive，UDF 镜像自动回退内置 7-Zip；文件关联与打开过滤器同步支持
-- 追加与删除条目（7z / zip / tar 系）
+- 读取 `.cpio` / `.cab` / `.ar` / `.lzh` / `.lha`（只读）：libarchive 优先，
+  缺少 libarchive 时由内置 7-Zip 读取；文件关联与打开过滤器同步支持
+- 读取 `.deb` 与 `.rpm` 软件包（只读）：`.deb` 将 `data.tar.*` 载荷显示在根目录、
+  `control.tar.*` 的内容显示在 `DEBIAN/` 下（与 file-roller 一致，隐藏原始 ar 成员
+  `debian-binary` / `control.tar.*` / `data.tar.*`），`.rpm` 直接读取 cpio 载荷；
+  优先进程内 libarchive，缺少 libarchive 时自动用内置 7-Zip 分两阶段解包；文件关联
+  与打开过滤器同步支持
+- 追加与删除条目（7z / zip / tar 系）；拖入压缩包内容区时受支持的格式可添加到
+  当前显示目录（拖到文件夹行则放入该文件夹），只读格式会禁用添加
+- 跨压缩包复制/粘贴：复制选中条目时立即暂存到临时目录，粘贴到可写压缩包
+  （zip / 7z / 未压缩 tar）的当前目录，支持加密源/目标密码流程
+- 拖放到窗口：未打开压缩包时拖入单个已知压缩包（含 `.jar/.apk/.cbz/.cbr` 等
+  经魔数确认的别名）直接打开，否则弹出压缩对话框；已打开压缩包时拖入的文件
+  添加到当前压缩包。本地浏览中别名后缀仅当 QArchiver 是默认打开方式时才直接打开
+- 解压与完整性测试使用非模态进度对话框：操作期间可继续浏览/搜索/切换视图，
+  同时禁用打开、关闭、添加、删除、重压、拖出、预览等冲突操作
 - 压缩包内编辑并写回：双击用系统默认程序打开压缩包内文件，编辑保存后
   QArchiver 询问是否把更改存回压缩包；确认后就地替换原条目（支持旧式
   GBK/Big5/Shift-JIS 文件名），取消则压缩包保持不变
@@ -96,6 +115,8 @@ git push origin 2.4.1
 ## 安全与可靠性
 
 - Zip Slip 路径穿越防护；解压先落临时目录再移动，失败立即清理临时内容
+- 隐藏文件和隐藏目录（如 `.config/...`、`.hidden`）在临时目录搬移、计数与
+  解压结果中完整保留，不会因 `QDir::Hidden` 过滤而丢失
 - 解压移动阶段若只有部分文件成功，会明确提示“已移动文件未回滚”，不会静默当作完整成功
 - 符号链接两层防护：解压前预检并询问“中止/跳过/本任务全部跳过”，移动前复查实际链接；
   目录链接被跳过时连同其子树一起跳过
@@ -289,11 +310,13 @@ python3 tools/check_resources.py
 读取有两条路径：
 
 - **libarchive（默认）**：zip（含 ZipCrypto/AES）、明文 7z、tar / tar.gz /
-  tar.bz2 / tar.xz、单文件 gz / bz2 / xz 在进程内解析，不启动外部程序。
+  tar.bz2 / tar.xz、单文件 gz / bz2 / xz / zst（运行时支持 zstd 过滤器时）、
+  iso、deb（`data.tar.*` 根视图 + `DEBIAN/` 控制信息）与 rpm（cpio 载荷）在进程内解析，不启动外部程序。
   无法处理的情形（加密 7z、7z/zip 分卷、rar）会自动回退到命令行后端，
-  并把待执行的操作重放一次。
-- **命令行**：7z/zip/tar/gz/bz2/xz 由内置 7-Zip 读写，RAR 读取由内置 7-Zip 完成，
-  不再依赖系统 `tar` / `unrar`。若系统安装了 `rar`，RAR 创建与分卷创建会使用该命令。
+  并把待执行的操作重放一次。POSIX 平台解压时会恢复归档的 rwx 权限位（剥离
+  setuid/setgid/sticky，符号链接不 chmod），Windows 保持平台自身的权限行为。
+- **命令行**：7z/zip/tar/gz/bz2/xz 由内置 7-Zip 读写，RAR 读取与 deb/rpm 的
+  两阶段载荷解包由内置 7-Zip 完成，不再依赖系统 `tar` / `unrar` / `dpkg` / `rpm`。若系统安装了 `rar`，RAR 创建与分卷创建会使用该命令。
   7-Zip 调用统一使用 `-sccUTF-8`、`--` 和 `-spd`，选中成员通过 UTF-8 或原始代码页
   listfile 传入，避免通配符、`@`、前导 `-` 和旧 ZIP 编码问题。
 
@@ -338,6 +361,12 @@ QArchiver --compress 7z <files>     # 直接创建 7z
 QArchiver --compress tar.gz <dir>   # 直接创建 tar.gz
 QArchiver --output <path>           # 配合 --compress 指定目标
 QArchiver --compress-dialog <files> # 打开压缩对话框
+QArchiver --list <archive>          # 输出压缩包条目列表
+QArchiver --extract <archive>       # 解压到同名目录（或配合 --extract-to）
+QArchiver --extract-to <dir>        # 指定 --extract 目标目录
+QArchiver --test <archive>          # 测试压缩包完整性
+QArchiver --add <archive> <files>   # 向压缩包追加文件
+QArchiver --password <password>     # 加密压缩包操作密码
 QArchiver --preferences             # 打开设置
 QArchiver --benchmark               # 打开 7-Zip 性能测试
 QArchiver --lang en                 # 指定界面语言
@@ -401,6 +430,9 @@ libarchive 后端（往返、AES 密码、损坏检测、选择性解压、硬�
 - libarchive 不支持 7z/zip 分卷；分卷归档直接在打开时走命令行
 - RAR 读取由内置 7-Zip 完成；创建 RAR/RAR 分卷需要系统安装 `rar`，
   已创建 RAR 的追加/删除仍不支持
+- `.deb` / `.rpm` / `.cpio` / `.cab` / `.ar` / `.lzh` / `.lha` 为只读格式，
+  不支持压缩、追加或删除条目；压缩与 `--compress` 会直接提示不支持
+- 解压权限恢复仅在 POSIX 平台生效；Windows 没有 Unix 可执行权限位
 - 危险符号链接默认中止解压；用户选择“跳过”时该链接（目录链接则连同子树）不会解压
 - 硬链接仅在 libarchive 读后端中安全重建；目标缺失/越界/为符号链接时任务会中止并提示
 - 归档注释的显示/编辑不再提供

@@ -17,6 +17,7 @@
 #include "backends/libarchive/LibArchiveBackend.h"
 #endif
 #include "backends/sevenzip/SevenZipBackend.h"
+#include "backends/package/PackageBackend.h"
 #include "backends/rar/RarBackend.h"
 #include "backends/stream/StreamBackend.h"
 #include "backends/tar/TarBackend.h"
@@ -25,6 +26,7 @@
 #include "common/ArchiveOptions.h"
 #include "common/FormatRegistry.h"
 #include "utils/EncodingDetector.h"
+#include "utils/FileUtils.h"
 #include "utils/MimeTypeHelper.h"
 
 #include "TestArchiveBuilder.h"
@@ -60,6 +62,10 @@ private slots:
     void sevenZipRoundTrip();
     void sevenZipSpecialNames();
     void sevenZipExcludePatterns();
+    void sevenZipHiddenEntries();
+    void sevenZipAddToTargetDirectory();
+    void tarAddToTargetDirectory();
+    void readOnlyFormatsRead();
 #ifdef Q_OS_LINUX
     void legacyGbkZipSelectedExtract();
 #endif
@@ -69,6 +75,7 @@ private slots:
     void zstdStreams();
     void isoImage();
     void isoWriteRejected();
+    void debCliFallback();
 
 private:
     struct OperationResult {
@@ -1010,6 +1017,52 @@ void TestBackends::sevenZipRoundTrip()
     QCOMPARE(readFile(dest + QStringLiteral("/a.txt")), QStringLiteral("sevenzip"));
 }
 
+// Portable hidden entries (dot names) must survive the 7-Zip staging move.
+// 可移植的隐藏项（点号名称）必须在 7-Zip 暂存目录搬移后保留。
+void TestBackends::sevenZipHiddenEntries()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString srcDir = temp.filePath(QStringLiteral("hidden-src"));
+#ifdef Q_OS_WIN
+    const QString hiddenFile = QDir(srcDir).filePath(QStringLiteral(".hidden"));
+    const QString nested = QDir(srcDir).filePath(
+        QStringLiteral(".config/app/settings.ini"));
+#else
+    const QString hiddenFile = QDir(srcDir).filePath(QStringLiteral(".hidden"));
+    const QString nested = QDir(srcDir).filePath(
+        QStringLiteral(".config/app/settings.ini"));
+#endif
+    QVERIFY(QDir().mkpath(QFileInfo(nested).absolutePath()));
+    QVERIFY(writeFile(hiddenFile, QByteArrayLiteral("secret")));
+    QVERIFY(writeFile(nested, QByteArrayLiteral("setting")));
+
+    const QString archive = temp.filePath(QStringLiteral("hidden.zip"));
+    SevenZipBackend writer(ArchiveFormat::Zip);
+    CompressOptions compressOptions;
+    compressOptions.archivePath = archive;
+    compressOptions.sourceFiles = {srcDir};
+    const auto compressed = compress(writer, compressOptions);
+    QVERIFY2(compressed.finished && compressed.success,
+             qPrintable(compressed.message));
+
+    SevenZipBackend reader(ArchiveFormat::Zip);
+    reader.openArchive(archive);
+    const QString dest = temp.filePath(QStringLiteral("out"));
+    ExtractOptions extractOptions;
+    extractOptions.destDir = dest;
+    extractOptions.overwrite = OverwritePolicy::Always;
+    const auto extracted = extract(reader, extractOptions);
+    QVERIFY2(extracted.finished && extracted.success,
+             qPrintable(extracted.message));
+    const QString root = QDir(dest).filePath(QStringLiteral("hidden-src"));
+    QCOMPARE(readFile(QDir(root).filePath(QStringLiteral(".hidden"))),
+             QStringLiteral("secret"));
+    QCOMPARE(readFile(QDir(root).filePath(
+                 QStringLiteral(".config/app/settings.ini"))),
+             QStringLiteral("setting"));
+}
+
 // Handle wildcard, dash, @ and non-ASCII member names safely.
 // 安全处理通配符、短横线、@ 及非 ASCII 成员名。
 void TestBackends::sevenZipSpecialNames()
@@ -1483,6 +1536,67 @@ void TestBackends::isoImage()
 #endif
 }
 
+// Without libarchive, .deb falls back to the bundled 7-Zip two-stage path.
+// 没有 libarchive 时，.deb 回退到内置 7-Zip 的两阶段路径。
+void TestBackends::debCliFallback()
+{
+    const QString dpkgDeb = QStandardPaths::findExecutable(QStringLiteral("dpkg-deb"));
+    if (dpkgDeb.isEmpty()) {
+        QSKIP("dpkg-deb is required to build the .deb fixture");
+    }
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString pkgRoot = temp.filePath(QStringLiteral("pkg"));
+    QVERIFY(QDir().mkpath(QDir(pkgRoot).filePath(QStringLiteral("usr/share/pkg"))));
+    QVERIFY(QDir().mkpath(QDir(pkgRoot).filePath(QStringLiteral("DEBIAN"))));
+    QVERIFY(writeFile(QDir(pkgRoot).filePath(QStringLiteral("usr/share/pkg/data.txt")),
+                      QByteArrayLiteral("deb fallback")));
+    QVERIFY(writeFile(QDir(pkgRoot).filePath(QStringLiteral("DEBIAN/control")),
+                      QByteArrayLiteral("Package: qarchiver-test\n"
+                                        "Version: 1.0\n"
+                                        "Architecture: all\n"
+                                        "Maintainer: test <test@example.com>\n"
+                                        "Description: test\n")));
+    const QString debPath = temp.filePath(QStringLiteral("test.deb"));
+    QProcess build;
+    build.start(dpkgDeb, {QStringLiteral("--build"), pkgRoot, debPath});
+    QVERIFY(build.waitForFinished(60000));
+    QCOMPARE(build.exitCode(), 0);
+
+    PackageBackend backend(ArchiveFormat::Deb);
+    QVERIFY(backend.isReadOnly());
+    QVERIFY(!backend.supportsAppend());
+    backend.openArchive(debPath);
+    bool listed = false;
+    const QList<ArchiveEntry> entries = list(backend, &listed);
+    QVERIFY2(listed, "deb CLI list failed");
+    QVERIFY(entries.size() >= 3);
+    bool hasControl = false;
+    for (const ArchiveEntry &entry : entries) {
+        if (entry.path == QStringLiteral("DEBIAN/control")) {
+            hasControl = true;
+        }
+        QVERIFY2(!entry.path.startsWith(QStringLiteral("control.tar")),
+                 qPrintable(entry.path));
+        QVERIFY2(!entry.path.startsWith(QStringLiteral("data.tar")),
+                 qPrintable(entry.path));
+    }
+    QVERIFY2(hasControl, "DEBIAN/control was not listed");
+
+    const QString dest = temp.filePath(QStringLiteral("out"));
+    ExtractOptions options;
+    options.destDir = dest;
+    options.overwrite = OverwritePolicy::Always;
+    const OperationResult extracted = extract(backend, options);
+    QVERIFY2(extracted.finished && extracted.success,
+             qPrintable(extracted.message));
+    QCOMPARE(readFile(QDir(dest).filePath(QStringLiteral("usr/share/pkg/data.txt"))),
+             QStringLiteral("deb fallback"));
+    QVERIFY(readFile(QDir(dest).filePath(QStringLiteral("DEBIAN/control")))
+                .contains("Package: qarchiver-test"));
+    backend.closeArchive();
+}
+
 // Disc images are read-only: every write path is rejected.
 // 光盘镜像只读：所有写入路径都被拒绝。
 void TestBackends::isoWriteRejected()
@@ -1565,6 +1679,185 @@ void TestBackends::gzipStream()
              qPrintable(extracted.message));
     QCOMPARE(readFile(dest + QStringLiteral("/stream.txt")),
              QStringLiteral("stream-data"));
+}
+
+// Drop/copy target directory: entries added to a subdirectory inside the
+// archive instead of the root.
+// 拖入/复制目标目录：条目添加到压缩包内部子目录而不是根目录。
+void TestBackends::sevenZipAddToTargetDirectory()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString initial = temp.filePath(QStringLiteral("a.txt"));
+    QVERIFY(writeFile(initial, QByteArrayLiteral("initial")));
+    const QString archive = temp.filePath(QStringLiteral("target.7z"));
+    SevenZipBackend writer;
+    CompressOptions options;
+    options.archivePath = archive;
+    options.sourceFiles = {initial};
+    auto compressed = compress(writer, options);
+    QVERIFY2(compressed.finished && compressed.success,
+             qPrintable(compressed.message));
+
+    const QString addedFile = temp.filePath(QStringLiteral("new.txt"));
+    QVERIFY(writeFile(addedFile, QByteArrayLiteral("added")));
+    const QString addedDir = temp.filePath(QStringLiteral("folder"));
+    QVERIFY(QDir().mkpath(addedDir));
+    QVERIFY(writeFile(QDir(addedDir).filePath(QStringLiteral("deep.txt")),
+                      QByteArrayLiteral("deep")));
+
+    SevenZipBackend adder;
+    adder.openArchive(archive);
+    AddFilesOptions addOptions;
+    addOptions.archivePath = archive;
+    addOptions.sourceFiles = {addedFile, addedDir};
+    addOptions.targetDir = QStringLiteral("inside/sub");
+    const auto added = addFiles(adder, addOptions);
+    QVERIFY2(added.finished && added.success, qPrintable(added.message));
+
+    SevenZipBackend reader;
+    reader.openArchive(archive);
+    bool listed = false;
+    const auto entries = list(reader, &listed);
+    QVERIFY2(listed, "target-directory archive list failed");
+    QStringList paths;
+    for (const ArchiveEntry &entry : entries) {
+        paths << FileUtils::normalizeEntryPath(entry.path);
+    }
+    QVERIFY2(paths.contains(QStringLiteral("inside/sub/new.txt")),
+             qPrintable(paths.join(QLatin1Char(','))));
+    QVERIFY2(paths.contains(QStringLiteral("inside/sub/folder/deep.txt")),
+             qPrintable(paths.join(QLatin1Char(','))));
+}
+
+void TestBackends::tarAddToTargetDirectory()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString initial = temp.filePath(QStringLiteral("a.txt"));
+    QVERIFY(writeFile(initial, QByteArrayLiteral("initial")));
+    const QString archive = temp.filePath(QStringLiteral("target.tar"));
+    TarBackend writer(ArchiveFormat::Tar);
+    CompressOptions options;
+    options.archivePath = archive;
+    options.sourceFiles = {initial};
+    auto compressed = compress(writer, options);
+    QVERIFY2(compressed.finished && compressed.success,
+             qPrintable(compressed.message));
+
+    const QString added = temp.filePath(QStringLiteral("new.txt"));
+    QVERIFY(writeFile(added, QByteArrayLiteral("added")));
+    TarBackend adder(ArchiveFormat::Tar);
+    adder.openArchive(archive);
+    AddFilesOptions addOptions;
+    addOptions.archivePath = archive;
+    addOptions.sourceFiles = {added};
+    addOptions.targetDir = QStringLiteral("dir/inside");
+    const auto result = addFiles(adder, addOptions);
+    QVERIFY2(result.finished && result.success, qPrintable(result.message));
+
+    TarBackend reader(ArchiveFormat::Tar);
+    reader.openArchive(archive);
+    bool listed = false;
+    const auto entries = list(reader, &listed);
+    QVERIFY2(listed, "target-directory tar list failed");
+    bool found = false;
+    for (const ArchiveEntry &entry : entries) {
+        if (FileUtils::normalizeEntryPath(entry.path)
+            == QStringLiteral("dir/inside/new.txt")) {
+            found = true;
+        }
+    }
+    QVERIFY(found);
+}
+
+// Minimal cpio/ar archives are readable through the added read-only CLI
+// backend (same format family as the libarchive read path).
+// 新增只读命令行后端可读取最小 cpio/ar 压缩包（与 libarchive 读取路径同格式）。
+void TestBackends::readOnlyFormatsRead()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+
+    auto hex8 = [](quint32 value) {
+        return QByteArray::number(value, 16).rightJustified(8, '0');
+    };
+    const QByteArray cpioData = QByteArrayLiteral("hello-cpio");
+    const QByteArray cpioName = QByteArrayLiteral("hello.txt\0");
+    auto cpioHeader = [&](const QByteArray &name, quint32 size) {
+        QByteArray h = QByteArrayLiteral("070701");
+        h += hex8(1); // ino
+        h += hex8(0100644); // mode
+        h += hex8(0); // uid
+        h += hex8(0); // gid
+        h += hex8(1); // nlink
+        h += hex8(0); // mtime
+        h += hex8(size);
+        h += hex8(0); // devmajor
+        h += hex8(0); // devminor
+        h += hex8(0); // rdevmajor
+        h += hex8(0); // rdevminor
+        h += hex8(static_cast<quint32>(name.size()));
+        h += hex8(0); // check
+        return h + name;
+    };
+    QByteArray cpio = cpioHeader(cpioName, cpioData.size());
+    cpio.append(QByteArray((4 - cpio.size() % 4) % 4, '\0'));
+    cpio.append(cpioData);
+    cpio.append(QByteArray((4 - cpio.size() % 4) % 4, '\0'));
+    const QByteArray trailerName = QByteArrayLiteral("TRAILER!!!\0");
+    QByteArray trailer = cpioHeader(trailerName, 0);
+    trailer.append(QByteArray((4 - trailer.size() % 4) % 4, '\0'));
+    cpio.append(trailer);
+
+    const QByteArray arData = QByteArrayLiteral("hello-ar");
+    QByteArray ar = QByteArrayLiteral("!<arch>\n");
+    QByteArray header;
+    header += QByteArrayLiteral("hello.txt/").leftJustified(16, ' ');
+    header += QByteArrayLiteral("0").leftJustified(12, ' ');
+    header += QByteArrayLiteral("0").leftJustified(6, ' ');
+    header += QByteArrayLiteral("0").leftJustified(6, ' ');
+    header += QByteArrayLiteral("100644").leftJustified(8, ' ');
+    header += QByteArray::number(arData.size()).leftJustified(10, ' ');
+    header += QByteArrayLiteral("`\n");
+    QCOMPARE(header.size(), 60);
+    ar += header + arData;
+    if (arData.size() % 2 != 0) {
+        ar += '\n';
+    }
+
+    const QString cpioPath = temp.filePath(QStringLiteral("test.cpio"));
+    const QString arPath = temp.filePath(QStringLiteral("test.ar"));
+    QVERIFY(writeFile(cpioPath, cpio));
+    QVERIFY(writeFile(arPath, ar));
+
+    ReadOnlySevenZipBackend cpioReader(ArchiveFormat::Cpio);
+    cpioReader.openArchive(cpioPath);
+    bool listed = false;
+    auto entries = list(cpioReader, &listed);
+    QVERIFY2(listed, "cpio list failed");
+    QVERIFY(entries.first().path == QStringLiteral("hello.txt"));
+    ExtractOptions cpioOptions;
+    cpioOptions.destDir = temp.filePath(QStringLiteral("cpio-out"));
+    auto extracted = extract(cpioReader, cpioOptions);
+    QVERIFY2(extracted.finished && extracted.success,
+             qPrintable(extracted.message));
+    QCOMPARE(readBytes(QDir(cpioOptions.destDir).filePath(
+                 QStringLiteral("hello.txt"))), cpioData);
+
+    ReadOnlySevenZipBackend arReader(ArchiveFormat::Ar);
+    arReader.openArchive(arPath);
+    listed = false;
+    entries = list(arReader, &listed);
+    QVERIFY2(listed, "ar list failed");
+    QVERIFY(entries.first().path == QStringLiteral("hello.txt"));
+    ExtractOptions arOptions;
+    arOptions.destDir = temp.filePath(QStringLiteral("ar-out"));
+    extracted = extract(arReader, arOptions);
+    QVERIFY2(extracted.finished && extracted.success,
+             qPrintable(extracted.message));
+    QCOMPARE(readBytes(QDir(arOptions.destDir).filePath(
+                 QStringLiteral("hello.txt"))), arData);
 }
 
 QTEST_GUILESS_MAIN(TestBackends)

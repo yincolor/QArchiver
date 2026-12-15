@@ -36,6 +36,7 @@
 #include "ui/dialogs/PasswordDialog.h"
 #include "ui/dialogs/PreferencesDialog.h"
 #include "ui/dialogs/BenchmarkDialog.h"
+#include "ui/dialogs/ExtractDialog.h"
 #include "ui/services/UpdateChecker.h"
 #include "utils/ProcessRunner.h"
 
@@ -73,6 +74,8 @@ private slots:
     void splitVolumeIcons();
     void fileTypeKindPriority();
     void externalEditWatchRoundTrip();
+    void extractDialogDestinationPreview();
+    void recursiveSearchMode();
 
 private:
     static QCheckBox *passwordRememberCheck(PasswordDialog &dialog)
@@ -889,6 +892,19 @@ void TestPreferences::fileTypeKindPriority()
     QCOMPARE(FileTypeHelper::formatLabel(ArchiveFormat::Iso),
              QStringLiteral("ISO"));
 
+    // Debian/RPM packages keep the package icon family and labels.
+    // Debian/RPM 包保留安装包图标族与标签。
+    QCOMPARE(FileTypeHelper::kindFor(QStringLiteral("app.deb"), false),
+             FileTypeHelper::Kind::Package);
+    QCOMPARE(FileTypeHelper::kindFor(QStringLiteral("app.rpm"), false),
+             FileTypeHelper::Kind::Package);
+    QCOMPARE(FileTypeHelper::iconPath(QStringLiteral("app.deb"), false, true),
+             QStringLiteral(":/icons/file-types/modern/file-package.png"));
+    QCOMPARE(FileTypeHelper::formatLabel(ArchiveFormat::Deb),
+             QStringLiteral("DEB"));
+    QCOMPARE(FileTypeHelper::formatLabel(ArchiveFormat::Rpm),
+             QStringLiteral("RPM"));
+
     // Batch files are source code, not executables. / 批处理文件归类为源码。
     QCOMPARE(FileTypeHelper::kindFor(QStringLiteral("build.bat"), false),
              FileTypeHelper::Kind::Code);
@@ -962,6 +978,67 @@ void TestPreferences::splitVolumeIcons()
              QStringLiteral(":/icons/file-types/classic/folder.png"));
     QCOMPARE(FileTypeHelper::iconPath(QStringLiteral("unknown.xyz"), false, false),
              QStringLiteral(":/icons/file-types/classic/file.png"));
+}
+
+// Extraction dialog offers same-name folder vs direct destination and shows
+// the final path preview.
+// 解压对话框提供同名目录与直接解压两种方式，并显示最终路径预览。
+void TestPreferences::extractDialogDestinationPreview()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString archive = temp.filePath(QStringLiteral("notes.tar.gz"));
+    {
+        QFile file(archive);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+
+    ExtractDialog dialog(archive);
+    ExtractOptions options = dialog.options();
+    QCOMPARE(options.destDir, temp.filePath(QStringLiteral("notes")));
+    QLabel *preview = dialog.findChild<QLabel *>(
+        QStringLiteral("ExtractDestinationPreview"));
+    QVERIFY(preview);
+    QVERIFY(preview->text().contains(temp.filePath(QStringLiteral("notes"))));
+
+    QComboBox *mode = dialog.findChild<QComboBox *>();
+    QVERIFY(mode);
+    QCOMPARE(mode->count(), 2);
+    mode->setCurrentIndex(1);
+    options = dialog.options();
+    QCOMPARE(options.destDir, temp.path());
+    QVERIFY(preview->text().contains(temp.path()));
+}
+
+// Search mode lists matching candidates from the whole archive in list/grid
+// mode, and restores the current directory when cleared.
+// 搜索模式在列表/网格模式下列出整个压缩包的候选项，清除后恢复当前目录。
+void TestPreferences::recursiveSearchMode()
+{
+    QList<ArchiveEntry> entries;
+    auto addFile = [&entries](const QString &path) {
+        ArchiveEntry entry;
+        entry.path = path;
+        entries.append(entry);
+    };
+    addFile(QStringLiteral("root.txt"));
+    addFile(QStringLiteral("dir/nested.txt"));
+    addFile(QStringLiteral("other/additional.txt"));
+
+    FileListModel model;
+    model.setEntries(entries);
+    model.setFlatMode(true);
+    QCOMPARE(model.rowCount(), 3); // root.txt + dir + other
+    QVERIFY(!model.indexForPath(QStringLiteral("dir/nested.txt")).isValid());
+
+    model.setSearchMode(true);
+    QCOMPARE(model.rowCount(), 3);
+    QVERIFY(model.indexForPath(QStringLiteral("dir/nested.txt")).isValid());
+    QVERIFY(model.indexForPath(QStringLiteral("other/additional.txt")).isValid());
+
+    model.setSearchMode(false);
+    QCOMPARE(model.rowCount(), 3);
+    QVERIFY(!model.indexForPath(QStringLiteral("dir/nested.txt")).isValid());
 }
 
 QTEST_MAIN(TestPreferences)

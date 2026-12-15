@@ -154,7 +154,7 @@ TarBackend::InnerTarResult TarBackend::extractInnerTar(const QString &sevenZip,
     }
 
     const QFileInfoList files = QDir(outerDir).entryInfoList(
-        QDir::Files | QDir::NoDotAndDotDot);
+        QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
     if (files.isEmpty()) {
         errorText = tr("The compressed stream does not contain a tar archive");
         return InnerTarResult::Failed;
@@ -727,13 +727,40 @@ void TarBackend::addFiles(const AddFilesOptions &options)
 
     // External-edit write-back runs 7-Zip inside the staged archive root and
     // reproduces the member's relative path; ordinary adds keep absolute paths.
+    // A targetDir stages the sources below that internal directory.
     // 外部编辑写回会在暂存的压缩包根目录中运行 7-Zip 并复现成员相对路径；
-    // 普通追加仍使用绝对路径。
+    // 普通追加仍使用绝对路径。targetDir 会把源项暂存到目标内部目录下。
     const bool writeBack = !options.sourceRoot.isEmpty();
+    const bool hasTargetDir = !options.targetDir.trimmed().isEmpty();
+    const bool relativeMode = writeBack || hasTargetDir;
     QStringList sourceFiles;
     QString workingDir;
     QString sourceEncoding = QStringLiteral("UTF-8");
-    if (writeBack) {
+    std::unique_ptr<QTemporaryDir> targetStage;
+    if (hasTargetDir) {
+        targetStage = std::make_unique<QTemporaryDir>(
+            QDir(QDir::tempPath()).filePath(
+                QStringLiteral("qarchiver-add-target-XXXXXX")));
+        if (!targetStage->isValid()) {
+            emit errorOccurred(ArchiveErrorCode::PermissionDenied,
+                               tr("Cannot create a temporary directory"));
+            return;
+        }
+        QString stageError;
+        if (!FileUtils::stageEntriesForTarget(
+                options.sourceFiles, options.sourceRoot, options.targetDir,
+                targetStage->path(), &sourceFiles, &stageError)) {
+            emit errorOccurred(
+                stageError.contains(QStringLiteral("unsafe"))
+                    ? ArchiveErrorCode::PathTraversalBlocked
+                    : ArchiveErrorCode::Unknown,
+                stageError.isEmpty() ? tr("Could not prepare the source files for adding")
+                                     : stageError);
+            return;
+        }
+        workingDir = targetStage->path();
+        sourceEncoding = QStringLiteral("UTF-8");
+    } else if (writeBack) {
         sourceEncoding = options.nameEncoding.isEmpty()
             ? QStringLiteral("UTF-8")
             : options.nameEncoding;
@@ -779,7 +806,9 @@ void TarBackend::addFiles(const AddFilesOptions &options)
         return;
     }
 
-    args << QStringLiteral("--") << options.archivePath;
+    args << QStringLiteral("--")
+         << (relativeMode ? QFileInfo(options.archivePath).absoluteFilePath()
+                          : options.archivePath);
 
     const ProcessResult result = ProcessRunner::run(
         sevenZip, args, QString(), QProcessEnvironment(),

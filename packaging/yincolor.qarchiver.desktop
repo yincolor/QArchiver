@@ -4,16 +4,16 @@ Name=QArchiver
 Name[zh_CN]=小Q解压
 GenericName=Archive Manager
 GenericName[zh_CN]=归档管理器
-Comment=Create and extract tar, zip, 7z, rar, gz, bz2, xz archives and ISO images
-Comment[zh_CN]=创建和解压 tar、zip、7z、rar、gz、bz2、xz 归档，并读取 ISO 镜像
+Comment=Create and extract tar, zip, 7z, rar, gz, bz2, xz archives; read ISO images, deb/rpm packages and cpio/cab/ar/lzh archives
+Comment[zh_CN]=创建和解压 tar、zip、7z、rar、gz、bz2、xz 归档，并读取 ISO 镜像、deb/rpm 软件包及 cpio/cab/ar/lzh 归档
 Exec=QArchiver %F
 Icon=qarchiver
 Terminal=false
 StartupNotify=true
 StartupWMClass=QArchiver
 Categories=Utility;Archiving;
-Keywords=archive;compress;extract;zip;7z;rar;tar;压缩;解压;
-MimeType=application/x-7z-compressed;application/zip;application/x-tar;application/gzip;application/vnd.rar;application/x-rar-compressed;application/x-xz;application/x-bzip2;application/x-iso9660-image;application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip2-compressed-tar;application/x-zstd-compressed-tar;application/zstd;
+Keywords=archive;compress;extract;zip;7z;rar;tar;deb;rpm;压缩;解压;
+MimeType=application/x-7z-compressed;application/zip;application/x-tar;application/gzip;application/vnd.rar;application/x-rar-compressed;application/x-xz;application/x-bzip2;application/x-iso9660-image;application/vnd.debian.binary-package;application/x-rpm;application/x-cpio;application/vnd.ms-cab-compressed;application/x-archive;application/x-lha;application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip2-compressed-tar;application/x-zstd-compressed-tar;application/zstd;
 Actions=OneClickExtract;
 
 [Desktop Action OneClickExtract]

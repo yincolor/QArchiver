@@ -7,9 +7,11 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QPoint>
 #include <QWidget>
 
 #include "common/ArchiveEntry.h"
+#include "core/ArchiveInfo.h"
 
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -29,6 +31,13 @@ public:
     void clear();
     void setCurrentDirectory(const QString &directory);
     void setSelection(const QList<ArchiveEntry> &entries);
+    // Show the archive summary when no entry is selected.
+    // 未选择条目时显示压缩包摘要。
+    void setArchiveInfo(const ArchiveStats &stats);
+    // Return the archive directory under a pane-local position.  Returns false
+    // when the position is not over a folder tree row.
+    // 返回面板局部坐标下的压缩包目录；不在文件夹树行上时返回 false。
+    bool directoryAt(const QPoint &pos, QString *path) const;
     // Switch the pane between archive folders and system places.
     // 在压缩包文件夹树与系统位置侧栏之间切换。
     void setLocalMode(bool local);
@@ -53,8 +62,15 @@ private:
     QLabel *m_header = nullptr;
     QWidget *m_detailsPane = nullptr;
     bool m_localMode = false;
-    QLabel *m_emptyLabel = nullptr;
     QStackedWidget *m_detailsStack = nullptr;
+    QLabel *m_archiveName = nullptr;
+    QLabel *m_archiveFormatValue = nullptr;
+    QLabel *m_archiveSizeValue = nullptr;
+    QLabel *m_archiveContentsValue = nullptr;
+    QLabel *m_archiveUnpackedValue = nullptr;
+    QLabel *m_archiveRatioValue = nullptr;
+    QLabel *m_archiveModifiedValue = nullptr;
+    QLabel *m_archiveCapabilitiesValue = nullptr;
     QLabel *m_nameValue = nullptr;
     QLabel *m_typeValue = nullptr;
     QLabel *m_sizeValue = nullptr;

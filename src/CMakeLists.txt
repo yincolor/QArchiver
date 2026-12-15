@@ -36,6 +36,8 @@ qt_add_executable(QArchiver
     main.cpp
     app/CommandLine.cpp
     app/CommandLine.h
+    app/CommandLineRunner.cpp
+    app/CommandLineRunner.h
     app/Translations.cpp
     app/Translations.h
 )

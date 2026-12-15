@@ -38,6 +38,11 @@ protected:
     QString targetPath() const;
     int validateLevel(int level) const;
     void appendPassword(QStringList &args, const QString &password) const;
+    // Package payloads (cpio) may contain internal hard links whose 7-Zip
+    // path check refuses; subclasses can tolerate that single warning.
+    // 包载荷（cpio）可能包含被 7-Zip 路径检查拒绝的内部硬链接，
+    // 子类可容忍这一条警告。
+    virtual bool tolerateSkippedLinks() const { return false; }
 
     ArchiveFormat m_format;
     QList<ArchiveEntry> m_entries;
@@ -48,6 +53,23 @@ protected:
     // 压缩包成员名称的编码，从 `l -slt` 原始输出中检测。
     // 用于在旧式 ZIP 保存非 UTF-8 名称时构建选定解压/删除操作的列表文件。
     QString m_nameEncoding = QStringLiteral("UTF-8");
+};
+
+// CLI fallback for read-only formats handled natively by 7-Zip
+// (cpio, cab, ar, lzh/lha).  It reuses listing/extraction/testing but never
+// offers creation or modification.
+// 由 7-Zip 原生处理的只读格式（cpio、cab、ar、lzh/lha）的命令行回退。
+// 复用列表/解压/测试逻辑，但不提供创建或修改。
+class ReadOnlySevenZipBackend : public SevenZipBackend {
+    Q_OBJECT
+public:
+    explicit ReadOnlySevenZipBackend(ArchiveFormat fmt, QObject *parent = nullptr)
+        : SevenZipBackend(fmt, parent) {}
+
+    bool isReadOnly() const override { return true; }
+    bool supportsEncryption() const override { return false; }
+    bool supportsVolume() const override { return false; }
+    bool supportsAppend() const override { return false; }
 };
 
 #endif // SEVENZIPBACKEND_H

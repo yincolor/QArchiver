@@ -19,10 +19,13 @@
 
 #include "backends/sevenzip/SevenZipListParser.h"
 #include "common/FormatRegistry.h"
+#include "core/ArchiveInfo.h"
 #include "utils/EncodingDetector.h"
 #include "utils/FileUtils.h"
 #include "utils/LogLineBuffer.h"
 #include "utils/MimeAppsList.h"
+#include "utils/MimeTypeHelper.h"
+#include "utils/FileAssociations.h"
 
 class TestUtils : public QObject {
     Q_OBJECT
@@ -32,6 +35,7 @@ private slots:
     void normalizeEntryPath();
     void traversalDetection();
     void destinationSymlinkEscape();
+    void hiddenEntriesPreserved();
     void sevenZipListParser();
     void checkedSizeAccumulation();
     void safeSymlinkTargets_data();
@@ -40,6 +44,10 @@ private slots:
     void rawTemporaryDirectoryCleanup();
     void parserPreservesSpacesAndLinks();
     void formatRegistrySuffixes();
+    void packageFormatDetection();
+    void readOnlyFormatDetection();
+    void archiveAliasDetection();
+    void archiveStatsSummary();
     void formatRegistryFiltersAreConsistent();
     void legacyEncodingDetection();
     void logLineBufferSplitsLines();
@@ -127,6 +135,46 @@ void TestUtils::destinationSymlinkEscape()
     QVERIFY(failed > 0); // the escaping entries are refused / 逃逸的条目被拒绝
     QVERIFY(!QFileInfo::exists(escaped));
     QVERIFY(QFileInfo::exists(QDir(dest).filePath(QStringLiteral("safe.txt"))));
+}
+
+// Dot files and directories must survive the temporary-tree move and be
+// counted, otherwise hidden entries extracted from an archive disappear.
+// 隐藏文件和目录必须在临时目录搬移中保留并被计数，否则从压缩包解出的隐藏项会丢失。
+void TestUtils::hiddenEntriesPreserved()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString staging = temp.filePath(QStringLiteral("staging"));
+    const QString dest = temp.filePath(QStringLiteral("dest"));
+    const QString hidden = QDir(staging).filePath(QStringLiteral(".hidden"));
+    const QString nested = QDir(staging).filePath(
+        QStringLiteral(".config/app/settings.ini"));
+    const QString visible = QDir(staging).filePath(QStringLiteral("visible.txt"));
+    QVERIFY(QDir().mkpath(QFileInfo(nested).absolutePath()));
+    QVERIFY(QDir().mkpath(QFileInfo(hidden).absolutePath()));
+    {
+        QFile file(hidden);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("secret"), qint64(6));
+    }
+    {
+        QFile file(nested);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("setting"), qint64(7));
+    }
+    {
+        QFile file(visible);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("plain"), qint64(5));
+    }
+
+    QCOMPARE(FileUtils::countFiles({staging}), 3);
+    QCOMPARE(FileUtils::moveExtractedContents(
+                 staging, dest, OverwritePolicy::Always, true), 0);
+    QVERIFY(QFileInfo::exists(QDir(dest).filePath(QStringLiteral(".hidden"))));
+    QVERIFY(QFileInfo::exists(QDir(dest).filePath(
+        QStringLiteral(".config/app/settings.ini"))));
+    QVERIFY(QFileInfo::exists(QDir(dest).filePath(QStringLiteral("visible.txt"))));
 }
 
 // Parse directory, file and symlink blocks from 7z -slt output.
@@ -311,7 +359,9 @@ void TestUtils::formatRegistrySuffixes()
     QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("notes.rtf")),
              ArchiveFormat::Unknown);
     QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("package.rpm")),
-             ArchiveFormat::Unknown);
+             ArchiveFormat::Rpm);
+    QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("package.deb")),
+             ArchiveFormat::Deb);
     QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("readme.rst")),
              ArchiveFormat::Unknown);
     QVERIFY(!FormatRegistry::isArchivePath(QStringLiteral("notes.rtf")));
@@ -334,6 +384,18 @@ void TestUtils::formatRegistrySuffixes()
              ArchiveFormat::TarZst);
     QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("data.zst")),
              ArchiveFormat::Zstd);
+    QCOMPARE(FormatRegistry::formatFromName(QStringLiteral("deb")),
+             ArchiveFormat::Deb);
+    QCOMPARE(FormatRegistry::formatFromName(QStringLiteral(".rpm")),
+             ArchiveFormat::Rpm);
+    QCOMPARE(defaultExtension(ArchiveFormat::Deb), QStringLiteral(".deb"));
+    QCOMPARE(defaultExtension(ArchiveFormat::Rpm), QStringLiteral(".rpm"));
+    QVERIFY(FormatRegistry::associationSuffixes().contains(QStringLiteral(".deb")));
+    QVERIFY(FormatRegistry::associationSuffixes().contains(QStringLiteral(".rpm")));
+    QVERIFY(FormatRegistry::openGlobPatterns().contains(QStringLiteral("*.deb")));
+    QVERIFY(FormatRegistry::openGlobPatterns().contains(QStringLiteral("*.rpm")));
+    QVERIFY(FileAssociations::extensions().contains(QStringLiteral(".deb")));
+    QVERIFY(FileAssociations::extensions().contains(QStringLiteral(".rpm")));
 
     QVERIFY(FormatRegistry::isArchivePath(QStringLiteral("data.tar.zst")));
     QVERIFY(FormatRegistry::isArchivePath(QStringLiteral("data.zst")));
@@ -343,6 +405,170 @@ void TestUtils::formatRegistrySuffixes()
     QVERIFY(FormatRegistry::isSplitVolume(QStringLiteral("data.zip.001")));
     QVERIFY(FormatRegistry::isArchivePath(QStringLiteral("data.r00")));
     QVERIFY(FormatRegistry::isArchivePath(QStringLiteral("data.part1.rar")));
+
+    // Read-only formats: cpio, cab, ar and lzh/lha.
+    QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("data.cpio")),
+             ArchiveFormat::Cpio);
+    QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("data.cab")),
+             ArchiveFormat::Cab);
+    QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("data.ar")),
+             ArchiveFormat::Ar);
+    QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("data.lzh")),
+             ArchiveFormat::Lzh);
+    QCOMPARE(FormatRegistry::formatFromSuffix(QStringLiteral("data.lha")),
+             ArchiveFormat::Lzh);
+    QCOMPARE(FormatRegistry::formatFromName(QStringLiteral(".lha")),
+             ArchiveFormat::Lzh);
+    QCOMPARE(defaultExtension(ArchiveFormat::Cpio), QStringLiteral(".cpio"));
+    QCOMPARE(defaultExtension(ArchiveFormat::Cab), QStringLiteral(".cab"));
+    QCOMPARE(defaultExtension(ArchiveFormat::Ar), QStringLiteral(".ar"));
+    QCOMPARE(defaultExtension(ArchiveFormat::Lzh), QStringLiteral(".lzh"));
+    for (const QString &suffix : {QStringLiteral(".cpio"), QStringLiteral(".cab"),
+                                  QStringLiteral(".ar"), QStringLiteral(".lzh"),
+                                  QStringLiteral(".lha")}) {
+        QVERIFY(FormatRegistry::associationSuffixes().contains(suffix));
+        QVERIFY(FormatRegistry::openGlobPatterns().contains(
+            QStringLiteral("*") + suffix));
+        QVERIFY(FormatRegistry::isArchivePath(QStringLiteral("data") + suffix));
+        QVERIFY(isReadOnlyFormat(FormatRegistry::formatFromSuffix(
+            QStringLiteral("data") + suffix)));
+    }
+}
+
+// Magic detection recognises RPM headers and Debian ar containers; suffix
+// fallback still handles ordinary files with these extensions.
+// 魔数识别 RPM 头与 Debian ar 容器；普通同名后缀文件仍走后缀兜底。
+void TestUtils::packageFormatDetection()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+
+    const QString rpm = temp.filePath(QStringLiteral("package.rpm"));
+    {
+        QFile file(rpm);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray magic = QByteArray::fromHex("edabeedb") + QByteArray(64, '\0');
+        QCOMPARE(file.write(magic), qint64(magic.size()));
+    }
+    QCOMPARE(MimeTypeHelper::detect(rpm), ArchiveFormat::Rpm);
+
+    const QString deb = temp.filePath(QStringLiteral("package.deb"));
+    {
+        QFile file(deb);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QByteArray ar = QByteArrayLiteral("!<arch>\n") + QByteArrayLiteral("debian-binary   ");
+        ar.append(QByteArray(96, '\0'));
+        QCOMPARE(file.write(ar), qint64(ar.size()));
+    }
+    QCOMPARE(MimeTypeHelper::detect(deb), ArchiveFormat::Deb);
+
+    const QString renamedDeb = temp.filePath(QStringLiteral("package.bin"));
+    QVERIFY(QFile::copy(deb, renamedDeb));
+    QCOMPARE(MimeTypeHelper::detect(renamedDeb), ArchiveFormat::Deb);
+
+    const QString suffixOnly = temp.filePath(QStringLiteral("fake.deb"));
+    {
+        QFile file(suffixOnly);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write(QByteArrayLiteral("not an ar archive")) > 0);
+    }
+    QCOMPARE(MimeTypeHelper::detect(suffixOnly), ArchiveFormat::Deb);
+}
+
+// Magic detection for the added read-only formats must work on extension-less
+// files too, and plain ar must not be mistaken for a Debian package.
+// 新增只读格式的魔数检测也必须适用于无扩展名文件，且普通 ar 不能误判为 deb。
+void TestUtils::readOnlyFormatDetection()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+
+    auto writeMagicFile = [&temp](const QString &name, const QByteArray &bytes) {
+        const QString path = temp.filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) {
+            return QString();
+        }
+        file.write(bytes);
+        return path;
+    };
+
+    QCOMPARE(MimeTypeHelper::detect(writeMagicFile(
+                 QStringLiteral("blob1"), QByteArrayLiteral("070701") + QByteArray(120, '\0'))),
+             ArchiveFormat::Cpio);
+    QCOMPARE(MimeTypeHelper::detect(writeMagicFile(
+                 QStringLiteral("blob2"), QByteArrayLiteral("070702") + QByteArray(120, '\0'))),
+             ArchiveFormat::Cpio);
+    QCOMPARE(MimeTypeHelper::detect(writeMagicFile(
+                 QStringLiteral("blob3"), QByteArrayLiteral("MSCF") + QByteArray(120, '\0'))),
+             ArchiveFormat::Cab);
+    QByteArray plainAr = QByteArrayLiteral("!<arch>\n") + QByteArrayLiteral("foo.o/          ");
+    plainAr.append(QByteArray(120, '\0'));
+    QCOMPARE(MimeTypeHelper::detect(writeMagicFile(QStringLiteral("blob4"), plainAr)),
+             ArchiveFormat::Ar);
+    QByteArray lha = QByteArrayLiteral("\x12\x00-lh5-");
+    lha.append(QByteArray(120, '\0'));
+    QCOMPARE(MimeTypeHelper::detect(writeMagicFile(QStringLiteral("blob5"), lha)),
+             ArchiveFormat::Lzh);
+
+    // An extension-less Debian ar still wins over plain ar.
+    QByteArray debAr = QByteArrayLiteral("!<arch>\n") + QByteArrayLiteral("debian-binary   ");
+    debAr.append(QByteArray(120, '\0'));
+    QCOMPARE(MimeTypeHelper::detect(writeMagicFile(QStringLiteral("blob6"), debAr)),
+             ArchiveFormat::Deb);
+}
+
+// Archive-alias suffixes need magic confirmation and must exclude Office docs.
+// 压缩包别名后缀需魔数确认，并排除 Office 文档。
+void TestUtils::archiveAliasDetection()
+{
+    QVERIFY(FormatRegistry::isArchiveAliasPath(QStringLiteral("app.jar")));
+    QVERIFY(FormatRegistry::isArchiveAliasPath(QStringLiteral("mobile.apk")));
+    QVERIFY(FormatRegistry::isArchiveAliasPath(QStringLiteral("book.cbz")));
+    QVERIFY(FormatRegistry::isArchiveAliasPath(QStringLiteral("book.cbr")));
+    QVERIFY(!FormatRegistry::isArchiveAliasPath(QStringLiteral("doc.docx")));
+    QVERIFY(!FormatRegistry::isArchiveAliasPath(QStringLiteral("sheet.xlsx")));
+    QVERIFY(!FormatRegistry::isArchiveAliasPath(QStringLiteral("slides.pptx")));
+    QVERIFY(!FormatRegistry::isArchiveAliasPath(QStringLiteral("plain.txt")));
+}
+
+// Statistics summary aggregates files, folders, sizes and capabilities.
+// 统计摘要汇总文件、目录、大小与能力。
+void TestUtils::archiveStatsSummary()
+{
+    ArchiveEntry dir;
+    dir.path = QStringLiteral("sub");
+    dir.isDir = true;
+    ArchiveEntry first;
+    first.path = QStringLiteral("sub/a.txt");
+    first.size = 1000;
+    first.packedSize = 250;
+    ArchiveEntry second;
+    second.path = QStringLiteral("b.txt");
+    second.size = 2000;
+    second.packedSize = 500;
+    second.isEncrypted = true;
+
+    const ArchiveStats stats = ArchiveInfo::collect(
+        QStringLiteral("/tmp/example.zip"), ArchiveFormat::Zip,
+        {dir, first, second}, QStringLiteral("GBK"), nullptr);
+    QCOMPARE(stats.fileCount, 2);
+    QCOMPARE(stats.folderCount, 1);
+    QCOMPARE(stats.unpackedSize, qint64(3000));
+    QCOMPARE(stats.packedSize, qint64(750));
+    QVERIFY(stats.hasPackedSize);
+    QCOMPARE(stats.ratio, 75.0);
+    QVERIFY(stats.encrypted);
+    QCOMPARE(stats.nameEncoding, QStringLiteral("GBK"));
+    QVERIFY(!stats.readOnly);
+    QVERIFY(ArchiveInfo::capabilitiesText(stats).contains(
+        QStringLiteral("read/write")));
+
+    const ArchiveStats deb = ArchiveInfo::collect(
+        QStringLiteral("/tmp/example.deb"), ArchiveFormat::Deb, {}, QString(), nullptr);
+    QVERIFY(deb.readOnly);
+    QVERIFY(ArchiveInfo::capabilitiesText(deb).contains(
+        QStringLiteral("read-only")));
 }
 
 // One-click extraction uses the archive base name, not a volume suffix.

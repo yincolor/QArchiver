@@ -293,8 +293,28 @@ QLabel#ModernDetailsTitle {
     border-bottom: 1px solid @border@;
 }
 
+QScrollArea#ModernDetailsScroll {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea#ModernDetailsScroll > QWidget > QWidget,
+QWidget#ModernArchiveDetailsPage,
+QWidget#ModernEntryDetailsPage,
+QStackedWidget#ModernDetailsStack {
+    background: transparent;
+    border: none;
+}
+
+QLabel#ModernDetailsName {
+    color: @text@;
+    font-weight: 600;
+    padding-bottom: 2px;
+}
+
 QLabel#ModernDetailsKey {
     color: @mutedText@;
+    padding-top: 1px;
 }
 
 QLabel#ModernDetailsValue {

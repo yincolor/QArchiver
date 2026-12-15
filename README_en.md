@@ -6,7 +6,7 @@ English | [中文](./README.md)
 [![Release](https://github.com/yincolor/QArchiver/actions/workflows/release.yml/badge.svg)](https://github.com/yincolor/QArchiver/releases)
 
 A Qt 6–based graphical archive manager: browse, extract, create, append, delete, and test
-7z / zip / tar / gz / bz2 / xz / zst / rar archives, and read ISO disc images. The default interface follows the modern
+7z / zip / tar / gz / bz2 / xz / zst / rar archives, and read ISO disc images, .deb/.rpm packages and cpio / cab / ar / lzh(lha) archives. The default interface follows the modern
 HaoZip style and can be switched instantly back to the classic layout in
 "Preferences → Interface"; Linux x86_64/ARM64 and Windows x86_64/ARM64 are supported.
 
@@ -45,7 +45,11 @@ git push origin 2.4.1
 
 - Immersive frameless title bar with integrated menus, minimize/maximize/close, drag, double-click maximize and edge/corner resizing; the window starts centred
 - Modern HaoZip-style interface: flat gradient header, large colorful toolbar, folder and details panes,
-  Windows 7 style breadcrumb navigation, in-archive search, and an archive status summary
+  Windows 7 style breadcrumb navigation, archive-wide recursive search, and an archive status summary;
+  with no entry selected the details pane shows the archive property summary and the menu/context
+  menu opens a read-only properties dialog
+- Extract dialog: offers "Into a folder named after the archive (recommended)" and
+  "Directly into the selected directory", with a live final-destination preview
 - Start page: the modern layout shows a welcome page with drop area, recent files, Open /
   One-click Extract entries and a File Manager button; the classic layout has no welcome page and
   uses the local file browser as its start page when no archive is open
@@ -79,11 +83,32 @@ git push origin 2.4.1
 - Extraction: all or selected entries, overwrite strategies (ask/overwrite/skip/rename), password;
   non-UTF-8 member names (GBK/GB18030/Big5/Shift-JIS) are detected automatically
 - Compression: 7z / zip / tar / tar.gz / tar.bz2 / tar.xz / gz / bz2 / xz; if `rar` is installed on the system, RAR and RAR volumes can also be created
-- Read `.tar.zst` / `.tzst` / `.zst` (read-only, using the bundled 7-Zip)
+- Read `.tar.zst` / `.tzst` / `.zst` (read-only): streamed in-process through libarchive when its zstd filter is available, otherwise the bundled 7-Zip two-stage path is used
 - Read `.iso` disc images (ISO9660/Joliet/Rock Ridge and UDF, read-only): the in-process
   libarchive reader is preferred and UDF images fall back to the bundled 7-Zip
   automatically; file associations and the open dialog accept `.iso` too
-- Append and delete entries (7z / zip / tar families)
+- Read `.cpio` / `.cab` / `.ar` / `.lzh` / `.lha` (read-only): libarchive is preferred,
+  with the bundled 7-Zip as fallback; file associations and the open dialog include them
+- Read `.deb` and `.rpm` packages (read-only): `.deb` shows the `data.tar.*` payload at
+  the root and `control.tar.*` contents under `DEBIAN/` (like file-roller, hiding the raw
+  ar members `debian-binary` / `control.tar.*` / `data.tar.*`); `.rpm` shows the cpio
+  payload directly. libarchive is preferred in-process; without it the bundled 7-Zip
+  unpacks the payload in two stages. File associations and the open dialog accept both
+  extensions
+- Append and delete entries (7z / zip / tar families); external files dropped on the
+  content view are added to the currently displayed internal directory (or the folder row
+  under the cursor), and read-only formats disable adding
+- Cross-archive copy/paste: Copy stages selected entries immediately; Paste adds them to
+  the current internal directory of a writable archive (zip / 7z / uncompressed tar),
+  with the existing password flows for encrypted source and destination archives
+- Drag and drop onto the window: with no archive open, a single known archive (including
+  magic-confirmed aliases such as `.jar/.apk/.cbz/.cbr`, excluding Office formats) opens
+  directly, otherwise the compress dialog is shown; with an archive open, dropped files are
+  added to it. Local-browser double-click on alias suffixes opens in QArchiver only when it
+  is the default archive handler; otherwise the system default application is kept
+- Extraction and integrity tests use a modeless progress dialog: browsing, searching and
+  view switching remain available while opening, closing, adding, deleting, re-extracting,
+  dragging out, previewing and compressing are disabled
 - Edit a member and save it back: double-click opens the file with the system default
   application, and once you save there QArchiver asks whether the change should be stored
   in the archive. Confirming replaces the member in place (legacy GBK/Big5/Shift-JIS member
@@ -105,6 +130,8 @@ git push origin 2.4.1
 ## Security and Reliability
 
 - Zip Slip path traversal protection; extraction first goes to a temporary directory and is then moved, with immediate cleanup of temporary content on failure
+- Hidden files and directories (such as `.config/...` and `.hidden`) are preserved in the
+  temporary-tree move, counting and extraction results instead of being filtered out
 - If only some files succeed during the move phase of extraction, the user is explicitly warned that "moved files were not rolled back" rather than silently treating it as complete success
 - Two layers of symlink protection: pre-check before extraction and prompt "abort/skip/skip all for this task"; re-check actual links before moving;
   when a directory link is skipped, its entire subtree is skipped as well
@@ -302,11 +329,15 @@ python3 tools/check_resources.py
 There are two read paths:
 
 - **libarchive (default)**: zip (including ZipCrypto/AES), unencrypted 7z, tar / tar.gz /
-  tar.bz2 / tar.xz, and single-file gz / bz2 / xz are parsed in-process without launching external programs.
-  Cases it cannot handle (encrypted 7z, 7z/zip volumes, rar) automatically fall back to the command-line backend
-  and replay the pending operation once.
-- **Command line**: 7z/zip/tar/gz/bz2/xz are read/written by the bundled 7-Zip, and RAR reading is done by the bundled 7-Zip,
-  with no further dependency on system `tar` / `unrar`. If `rar` is installed on the system, RAR creation and volume creation use that command.
+  tar.bz2 / tar.xz, single-file gz / bz2 / xz / zst (when the runtime zstd filter is available),
+  iso, deb (root `data.tar.*` view with `DEBIAN/` control files) and rpm (cpio payload) are parsed in-process
+  without launching external programs. Cases it cannot handle (encrypted 7z, 7z/zip volumes, rar)
+  automatically fall back to the command-line backend and replay the pending operation once.
+  On POSIX platforms extraction restores archived rwx permission bits (stripping
+  setuid/setgid/sticky and never chmodding symlinks); Windows keeps its native permission behaviour.
+- **Command line**: 7z/zip/tar/gz/bz2/xz are read/written by the bundled 7-Zip, and RAR reading
+  plus the two-stage deb/rpm payload unpacking are done by the bundled 7-Zip,
+  with no further dependency on system `tar` / `unrar` / `dpkg` / `rpm`. If `rar` is installed on the system, RAR creation and volume creation use that command.
   7-Zip calls uniformly use `-sccUTF-8`, `--`, and `-spd`; selected members are passed via UTF-8 or a raw-codepage
   listfile, avoiding wildcards, `@`, leading `-`, and legacy ZIP encoding issues.
 
@@ -351,6 +382,12 @@ QArchiver --compress 7z <files>     # create a 7z archive
 QArchiver --compress tar.gz <dir>   # create a tar.gz archive
 QArchiver --output <path>           # target path for --compress
 QArchiver --compress-dialog <files> # open the compress dialog
+QArchiver --list <archive>          # print archive entries
+QArchiver --extract <archive>       # extract to a same-name folder (or --extract-to)
+QArchiver --extract-to <dir>        # destination directory for --extract
+QArchiver --test <archive>          # test archive integrity
+QArchiver --add <archive> <files>   # add files to an existing archive
+QArchiver --password <password>     # password for encrypted CLI operations
 QArchiver --preferences             # open Preferences
 QArchiver --benchmark               # open the 7-Zip benchmark
 QArchiver --lang en                 # specify the UI language
@@ -411,6 +448,10 @@ which is more reliable than checking the return value of `QDrag::exec()`.
 
 - Encrypted 7z cannot be read with libarchive and falls back to the 7z command line (still requires a password)
 - libarchive does not support 7z/zip volumes; volume archives go directly through the command line when opened
+- `.deb` / `.rpm` / `.cpio` / `.cab` / `.ar` / `.lzh` / `.lha` are read-only:
+  creating, appending to or deleting from them is rejected, and `--compress` reports
+  that the format cannot be created
+- Permission restoration only applies on POSIX platforms; Windows has no Unix executable permission bit
 - RAR reading is done by the bundled 7-Zip; creating RAR/RAR volumes requires `rar` installed on the system,
   and appending/deleting in existing RARs is still unsupported
 - Dangerous symlinks abort extraction by default; when the user chooses "skip", that link (or the entire subtree for directory links) is not extracted

@@ -11,6 +11,7 @@
 #include <QTimer>
 
 #include "app/CommandLine.h"
+#include "app/CommandLineRunner.h"
 #include "core/AppSettings.h"
 #include "core/ArchiveManager.h"
 #include "app/Translations.h"
@@ -26,8 +27,40 @@
 #define QARCHIVER_VERSION "2.4.3"
 #endif
 
+namespace {
+
+bool hasHeadlessCliAction(int argc, char *argv[])
+{
+    for (int i = 1; i < argc; ++i) {
+        const QByteArray arg(argv[i]);
+        if (arg == "--list" || arg == "--extract" || arg == "--test"
+            || arg == "--add") {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
+    // Script operations do not need a GUI; using QCoreApplication keeps them
+    // usable on headless machines without an X/Wayland display.
+    // 脚本操作不需要图形界面；使用 QCoreApplication 使其在无显示环境也可用。
+    if (hasHeadlessCliAction(argc, argv)) {
+        QCoreApplication app(argc, argv);
+        QCoreApplication::setOrganizationName(QStringLiteral("QArchiver"));
+        QCoreApplication::setOrganizationDomain(QStringLiteral("qarchiver.local"));
+        QCoreApplication::setApplicationName(QStringLiteral("QArchiver"));
+        QCoreApplication::setApplicationVersion(QStringLiteral(QARCHIVER_VERSION));
+        const CommandLine::Options options = CommandLine::parse(app);
+        if (options.cliAction == CommandLine::CliAction::None) {
+            return 0;
+        }
+        return CommandLineRunner::run(options);
+    }
+
     QApplication app(argc, argv);
 
     // Let the desktop associate the window with the installed desktop entry:
@@ -87,6 +120,13 @@ int main(int argc, char *argv[])
     // 在创建任何字符串前装载界面语言；QLocale 默认值随生效的翻译目录设置，
     // 使文件大小与标准对话框使用同一语言。
     Translations::install(app, options.language);
+
+    // Headless script operations (--list/--extract/--test/--add) do not create
+    // a window and return immediately.
+    // 无界面脚本操作（--list/--extract/--test/--add）不创建窗口并立即返回。
+    if (options.cliAction != CommandLine::CliAction::None) {
+        return CommandLineRunner::run(options);
+    }
 
     // Apply the configured theme before any widget is created.
     // 在创建任何控件前应用配置的主题。

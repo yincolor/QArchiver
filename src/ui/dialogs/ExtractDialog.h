@@ -12,6 +12,7 @@ class QLineEdit;
 class QCheckBox;
 class QComboBox;
 class QPushButton;
+class QLabel;
 
 // Extract options dialog (design doc 5.1.1/5.1.2).
 // 解压选项对话框（设计文档 5.1.1/5.1.2）。
@@ -25,10 +26,15 @@ public:
 
 private slots:
     void browseDestDir();
+    void updateDestinationPreview();
 
 private:
+    QString finalDestination() const;
+
     QString m_archivePath;
     QStringList m_selectedFiles;
+    QComboBox *m_modeCombo = nullptr;
+    QLabel *m_previewLabel = nullptr;
     QLineEdit *m_destEdit = nullptr;
     QCheckBox *m_preservePathsCheck = nullptr;
     QCheckBox *m_openAfterCheck = nullptr;

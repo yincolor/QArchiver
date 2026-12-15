@@ -83,6 +83,25 @@ QString description(const QString &extension)
     if (extension == QLatin1String(".iso")) {
         return translate("Disc image");
     }
+    if (extension == QLatin1String(".deb")) {
+        return translate("Debian package");
+    }
+    if (extension == QLatin1String(".rpm")) {
+        return translate("RPM package");
+    }
+    if (extension == QLatin1String(".cpio")) {
+        return translate("cpio archive");
+    }
+    if (extension == QLatin1String(".cab")) {
+        return translate("Cabinet archive");
+    }
+    if (extension == QLatin1String(".ar")) {
+        return translate("ar archive");
+    }
+    if (extension == QLatin1String(".lzh")
+        || extension == QLatin1String(".lha")) {
+        return translate("LHA archive");
+    }
     return extension;
 }
 
@@ -247,6 +266,32 @@ QString mimeTypeFor(const QString &extension)
     }
     if (extension == QLatin1String(".iso")) {
         return QStringLiteral("application/x-iso9660-image");
+    }
+    if (extension == QLatin1String(".deb")) {
+        return QStringLiteral("application/vnd.debian.binary-package");
+    }
+    if (extension == QLatin1String(".rpm")) {
+        return QStringLiteral("application/x-rpm");
+    }
+    if (extension == QLatin1String(".zst")) {
+        return QStringLiteral("application/zstd");
+    }
+    if (extension == QLatin1String(".tar.zst")
+        || extension == QLatin1String(".tzst")) {
+        return QStringLiteral("application/x-zstd-compressed-tar");
+    }
+    if (extension == QLatin1String(".cpio")) {
+        return QStringLiteral("application/x-cpio");
+    }
+    if (extension == QLatin1String(".cab")) {
+        return QStringLiteral("application/vnd.ms-cab-compressed");
+    }
+    if (extension == QLatin1String(".ar")) {
+        return QStringLiteral("application/x-archive");
+    }
+    if (extension == QLatin1String(".lzh")
+        || extension == QLatin1String(".lha")) {
+        return QStringLiteral("application/x-lha");
     }
     return QString();
 }
@@ -463,6 +508,19 @@ bool isFormatRegistered(const QString &extension)
         && (queryXdgMime(mimeType) || mimeAppsHasDefault(mimeType));
 #else
     Q_UNUSED(extension);
+    return false;
+#endif
+}
+
+bool isDefaultArchiveHandler()
+{
+#ifdef Q_OS_WIN
+    return readValue(QStringLiteral(".zip"), QString())
+        == progIdFor(QStringLiteral(".zip"));
+#elif defined(Q_OS_LINUX)
+    return queryXdgMime(QStringLiteral("application/zip"))
+        || mimeAppsHasDefault(QStringLiteral("application/zip"));
+#else
     return false;
 #endif
 }

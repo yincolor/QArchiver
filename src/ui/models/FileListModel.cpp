@@ -417,6 +417,19 @@ void FileListModel::setFlatMode(bool flat)
     endResetModel();
 }
 
+void FileListModel::setSearchMode(bool active)
+{
+    if (m_searchMode == active) {
+        return;
+    }
+    beginResetModel();
+    m_searchMode = active;
+    if (m_flatMode) {
+        rebuild();
+    }
+    endResetModel();
+}
+
 void FileListModel::setThumbnailsEnabled(bool enabled)
 {
     if (m_thumbnailsEnabled == enabled) {
@@ -536,6 +549,38 @@ void FileListModel::rebuild()
     clear();
 
     if (m_flatMode) {
+        if (m_searchMode) {
+            // Recursive search result: every entry of the archive is a flat
+            // row.  The current directory is preserved and restored when the
+            // search is cleared.
+            // 递归搜索结果：压缩包内所有条目作为平面行展示。清除搜索后
+            // 恢复先前所在目录。
+            QSet<QString> seen;
+            for (const ArchiveEntry &source : m_sourceEntries) {
+                QString original = source.path;
+                while (original.endsWith(QLatin1Char('/'))) {
+                    original.chop(1);
+                }
+                const QString normalized =
+                    FileUtils::normalizeEntryPath(original);
+                if (normalized.isEmpty() || normalized == QStringLiteral(".")
+                    || seen.contains(normalized)) {
+                    continue;
+                }
+                seen.insert(normalized);
+                auto *node = new Node;
+                node->parent = m_root;
+                node->entry = source;
+                node->entry.path = original;
+                node->synthetic = source.isDir
+                    && m_implicitDirectoryPaths.contains(normalized);
+                m_root->children.append(node);
+                m_nodes.insert(normalized, node);
+            }
+            sortFlatNodes();
+            return;
+        }
+
         if (m_showParentEntry && !m_currentDir.isEmpty()) {
             auto *up = new Node;
             up->parent = m_root;

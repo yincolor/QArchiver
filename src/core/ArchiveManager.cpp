@@ -379,6 +379,12 @@ void ArchiveManager::compress(const CompressOptions &options, ArchiveFormat form
         reportError(ArchiveErrorCode::Unknown, tr("No source files selected"));
         return;
     }
+    if (isReadOnlyFormat(format)) {
+        reportError(ArchiveErrorCode::OperationNotSupported,
+                    tr("This archive format is read-only and cannot be created: %1")
+                        .arg(formatToString(format)));
+        return;
+    }
 
     cleanupCompressSession();
 

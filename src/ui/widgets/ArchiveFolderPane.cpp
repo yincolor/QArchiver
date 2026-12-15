@@ -19,11 +19,13 @@
 #include <QSet>
 #include <QShowEvent>
 #include <QSize>
+#include <QSizePolicy>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
 #include <QMap>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -51,13 +53,36 @@ QString ratioText(const ArchiveEntry &entry)
     return QStringLiteral("%1%").arg(ratio, 0, 'f', 1);
 }
 
+void configureDetailsForm(QFormLayout *form)
+{
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setHorizontalSpacing(10);
+    form->setVerticalSpacing(5);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::DontWrapRows);
+}
+
 QLabel *makeValueLabel(QWidget *parent)
 {
     auto *label = new QLabel(parent);
     label->setObjectName(QStringLiteral("ModernDetailsValue"));
+    label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     label->setWordWrap(true);
+    label->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     return label;
+}
+
+QLabel *addDetailRow(QFormLayout *form, QWidget *parent, const QString &label)
+{
+    auto *key = new QLabel(label, parent);
+    key->setObjectName(QStringLiteral("ModernDetailsKey"));
+    key->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    auto *value = makeValueLabel(parent);
+    form->addRow(key, value);
+    return value;
 }
 
 } // namespace
@@ -98,41 +123,72 @@ ArchiveFolderPane::ArchiveFolderPane(QWidget *parent)
     detailsTitle->setObjectName(QStringLiteral("ModernDetailsTitle"));
     detailsLayout->addWidget(detailsTitle);
 
-    m_detailsStack = new QStackedWidget(details);
-    m_emptyLabel = new QLabel(tr("Select a file to view its details."),
-                              m_detailsStack);
-    m_emptyLabel->setObjectName(QStringLiteral("ModernDetailsValue"));
-    m_emptyLabel->setAlignment(Qt::AlignCenter);
-    m_emptyLabel->setWordWrap(true);
-    m_emptyLabel->setContentsMargins(12, 0, 12, 0);
+    auto *detailsScroll = new QScrollArea(details);
+    detailsScroll->setObjectName(QStringLiteral("ModernDetailsScroll"));
+    detailsScroll->setFrameShape(QFrame::NoFrame);
+    detailsScroll->setWidgetResizable(true);
+    detailsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
+    m_detailsStack = new QStackedWidget(detailsScroll);
+    m_detailsStack->setObjectName(QStringLiteral("ModernDetailsStack"));
+    detailsScroll->setWidget(m_detailsStack);
+
+    // Archive summary page: structured left-aligned rows instead of a
+    // centered multiline blob.  / 压缩包摘要页：使用左对齐的结构化行，
+    // 而不是居中的多行文本块。
+    auto *archivePage = new QWidget(m_detailsStack);
+    archivePage->setObjectName(QStringLiteral("ModernArchiveDetailsPage"));
+    auto *archiveLayout = new QVBoxLayout(archivePage);
+    archiveLayout->setContentsMargins(12, 8, 12, 10);
+    archiveLayout->setSpacing(6);
+
+    m_archiveName = new QLabel(tr("No archive open"), archivePage);
+    m_archiveName->setObjectName(QStringLiteral("ModernDetailsName"));
+    m_archiveName->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    m_archiveName->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_archiveName->setWordWrap(true);
+    archiveLayout->addWidget(m_archiveName);
+
+    auto *archiveForm = new QFormLayout;
+    configureDetailsForm(archiveForm);
+    m_archiveFormatValue = addDetailRow(archiveForm, archivePage, tr("Format:"));
+    m_archiveSizeValue = addDetailRow(archiveForm, archivePage, tr("Size:"));
+    m_archiveContentsValue = addDetailRow(archiveForm, archivePage, tr("Contents:"));
+    m_archiveUnpackedValue = addDetailRow(archiveForm, archivePage, tr("Unpacked:"));
+    m_archiveRatioValue = addDetailRow(archiveForm, archivePage, tr("Ratio:"));
+    m_archiveModifiedValue = addDetailRow(archiveForm, archivePage, tr("Modified:"));
+    m_archiveCapabilitiesValue =
+        addDetailRow(archiveForm, archivePage, tr("Capabilities:"));
+    for (QLabel *value : {m_archiveFormatValue, m_archiveSizeValue,
+                          m_archiveContentsValue, m_archiveUnpackedValue,
+                          m_archiveRatioValue, m_archiveModifiedValue,
+                          m_archiveCapabilitiesValue}) {
+        value->setText(QStringLiteral("-"));
+    }
+    archiveLayout->addLayout(archiveForm);
+
+    // Single-entry and multi-selection page.
+    // 单条目与多选页。
     auto *formPage = new QWidget(m_detailsStack);
-    auto *form = new QFormLayout(formPage);
-    form->setContentsMargins(12, 2, 12, 0);
-    form->setHorizontalSpacing(10);
-    form->setVerticalSpacing(4);
-    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignTop);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    formPage->setObjectName(QStringLiteral("ModernEntryDetailsPage"));
+    auto *formLayout = new QVBoxLayout(formPage);
+    formLayout->setContentsMargins(12, 8, 12, 10);
+    formLayout->setSpacing(0);
+    auto *form = new QFormLayout;
+    configureDetailsForm(form);
+    m_nameValue = addDetailRow(form, formPage, tr("Name:"));
+    m_typeValue = addDetailRow(form, formPage, tr("Type:"));
+    m_sizeValue = addDetailRow(form, formPage, tr("Size:"));
+    m_packedValue = addDetailRow(form, formPage, tr("Packed:"));
+    m_ratioValue = addDetailRow(form, formPage, tr("Ratio:"));
+    m_modifiedValue = addDetailRow(form, formPage, tr("Modified:"));
+    m_pathValue = addDetailRow(form, formPage, tr("Path:"));
+    formLayout->addLayout(form);
 
-    const auto addRow = [form, formPage](const QString &label) {
-        auto *key = new QLabel(label, formPage);
-        key->setObjectName(QStringLiteral("ModernDetailsKey"));
-        auto *value = makeValueLabel(formPage);
-        form->addRow(key, value);
-        return value;
-    };
-    m_nameValue = addRow(tr("Name:"));
-    m_typeValue = addRow(tr("Type:"));
-    m_sizeValue = addRow(tr("Size:"));
-    m_packedValue = addRow(tr("Packed:"));
-    m_ratioValue = addRow(tr("Ratio:"));
-    m_modifiedValue = addRow(tr("Modified:"));
-    m_pathValue = addRow(tr("Path:"));
-
-    m_detailsStack->addWidget(m_emptyLabel);
+    m_detailsStack->addWidget(archivePage);
     m_detailsStack->addWidget(formPage);
-    m_detailsStack->setCurrentWidget(m_emptyLabel);
-    detailsLayout->addWidget(m_detailsStack);
+    m_detailsStack->setCurrentIndex(0);
+    detailsLayout->addWidget(detailsScroll, 1);
     details->setMinimumHeight(190);
     details->setMaximumHeight(260);
     layout->addWidget(details);
@@ -379,7 +435,63 @@ void ArchiveFolderPane::clear()
     if (m_tree) {
         m_tree->clear();
     }
+    if (m_archiveName) {
+        m_archiveName->setText(tr("No archive open"));
+        m_archiveName->setToolTip(QString());
+    }
+    for (QLabel *value : {m_archiveFormatValue, m_archiveSizeValue,
+                          m_archiveContentsValue, m_archiveUnpackedValue,
+                          m_archiveRatioValue, m_archiveModifiedValue,
+                          m_archiveCapabilitiesValue}) {
+        if (value) {
+            value->setText(QStringLiteral("-"));
+        }
+    }
     setSelection({});
+}
+
+bool ArchiveFolderPane::directoryAt(const QPoint &pos, QString *path) const
+{
+    if (m_localMode || !m_tree) {
+        return false;
+    }
+    const QPoint viewportPos = m_tree->viewport()->mapFrom(this, pos);
+    QTreeWidgetItem *item = m_tree->itemAt(viewportPos);
+    if (!item) {
+        return false;
+    }
+    if (path) {
+        *path = item->data(0, Qt::UserRole).toString();
+    }
+    return true;
+}
+
+void ArchiveFolderPane::setArchiveInfo(const ArchiveStats &stats)
+{
+    if (!m_archiveName) {
+        return;
+    }
+    const QFileInfo info(stats.archivePath);
+    const QString fileName = info.fileName();
+    m_archiveName->setText(fileName.isEmpty() ? stats.archivePath : fileName);
+    m_archiveName->setToolTip(info.exists()
+        ? QDir::toNativeSeparators(info.absoluteFilePath())
+        : stats.archivePath);
+
+    m_archiveFormatValue->setText(
+        stats.format == ArchiveFormat::Unknown
+            ? QStringLiteral("-") : FileTypeHelper::formatLabel(stats.format));
+    m_archiveSizeValue->setText(sizeText(stats.archiveSize));
+    m_archiveContentsValue->setText(
+        tr("%1 files, %2 folders").arg(stats.fileCount).arg(stats.folderCount));
+    m_archiveUnpackedValue->setText(sizeText(stats.unpackedSize));
+    m_archiveRatioValue->setText(stats.ratio >= 0.0
+        ? QStringLiteral("%1%").arg(stats.ratio, 0, 'f', 1)
+        : QStringLiteral("-"));
+    m_archiveModifiedValue->setText(stats.modified.isValid()
+        ? stats.modified.toString(QStringLiteral("yyyy-MM-dd HH:mm"))
+        : QStringLiteral("-"));
+    m_archiveCapabilitiesValue->setText(ArchiveInfo::capabilitiesText(stats));
 }
 
 QStringList ArchiveFolderPane::directoryPaths() const
@@ -495,7 +607,7 @@ void ArchiveFolderPane::setSelection(const QList<ArchiveEntry> &entries)
     }
 
     if (entries.isEmpty()) {
-        m_detailsStack->setCurrentWidget(m_emptyLabel);
+        m_detailsStack->setCurrentIndex(0);
         return;
     }
 

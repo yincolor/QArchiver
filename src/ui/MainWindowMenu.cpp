@@ -52,6 +52,21 @@ void MainWindow::setupActions()
     m_testAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
     connect(m_testAct, &QAction::triggered, this, &MainWindow::onTestArchive);
 
+    m_propertiesAct = new QAction(tr("Properties"), this);
+    m_propertiesAct->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Return));
+    connect(m_propertiesAct, &QAction::triggered,
+            this, &MainWindow::onShowProperties);
+
+    m_copyAct = new QAction(tr("Copy"), this);
+    m_copyAct->setShortcut(QKeySequence::Copy);
+    connect(m_copyAct, &QAction::triggered,
+            this, &MainWindow::onCopyEntries);
+
+    m_pasteAct = new QAction(tr("Paste"), this);
+    m_pasteAct->setShortcut(QKeySequence::Paste);
+    connect(m_pasteAct, &QAction::triggered,
+            this, &MainWindow::onPasteEntries);
+
     m_addAct = new QAction(tr("Add"), this);
     m_addAct->setToolTip(tr("Add files to the current archive"));
     connect(m_addAct, &QAction::triggered, this, &MainWindow::onAddFiles);
@@ -128,7 +143,8 @@ void MainWindow::applyActionIcons()
 
     for (QAction *action : {m_backAct, m_forwardAct, m_upAct,
                             m_openAct, m_newAct, m_extractAct, m_oneClickAct,
-                            m_testAct, m_addAct, m_deleteAct, m_closeAct,
+                            m_testAct, m_propertiesAct, m_copyAct, m_pasteAct,
+                            m_addAct, m_deleteAct, m_closeAct,
                             m_prefsAct, m_checkUpdatesAct, m_aboutAct, m_quitAct}) {
         if (!action) {
             continue;
@@ -185,6 +201,9 @@ void MainWindow::setupMenuBar()
 
     auto *browseLocalAction = fileMenu->addAction(tr("Browse Local Files..."));
     connect(browseLocalAction, &QAction::triggered, this, [this]() {
+        if (ArchiveManager::instance().isBusy()) {
+            return;
+        }
         const QString startDir = m_localBrowse
             ? m_localBrowseDir
             : AppSettings::instance().localBrowsePath();
@@ -209,6 +228,10 @@ void MainWindow::setupMenuBar()
     actionMenu->addAction(m_deleteAct);
     actionMenu->addSeparator();
     actionMenu->addAction(m_testAct);
+    actionMenu->addAction(m_propertiesAct);
+    actionMenu->addSeparator();
+    actionMenu->addAction(m_copyAct);
+    actionMenu->addAction(m_pasteAct);
 
     auto *toolsMenu = bar->addMenu(tr("&Tools"));
     auto *benchmarkAction = toolsMenu->addAction(

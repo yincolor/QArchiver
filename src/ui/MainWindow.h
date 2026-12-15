@@ -131,6 +131,9 @@ private slots:
     void onExtractSelected();
     void onOneClickExtract();
     void onTestArchive();
+    void onShowProperties();
+    void onCopyEntries();
+    void onPasteEntries();
     void onAddFiles();
     void onDeleteSelected();
     void onPreferences();
@@ -206,6 +209,7 @@ private:
     void showArchivePage();
     void showStartPage();
     void setSearchText(const QString &text);
+    void updateSearchMode();
     void navigateToDirectory(const QString &path, bool addHistory);
     void navigateHistory(int delta);
     void resetNavigationHistory(const QString &directory = QString());
@@ -222,14 +226,21 @@ private:
     void applyItemSize(int size);
 
     // Operations / 操作
-    void showProgressDialog(const QString &title);
+    void showProgressDialog(const QString &title, bool modeless = false);
+    // True while an extraction/integrity test runs; the main window stays
+    // interactive for read-only navigation while mutating actions are gated.
+    // 解压/完整性测试运行期间为 true；窗口仍可只读导航，修改操作被禁用。
+    bool isReadOnlyBusy() const;
     void setBusyIndicatorVisible(bool visible, const QString &text = QString());
     QStringList selectedEntryPaths() const;
     QList<ArchiveEntry> selectedEntries() const;
     QStringList chooseSourceItems(const QString &title);
     void openFile(const QString &path);
     void startExtract(const ExtractOptions &opts);
-    void addFilesToCurrentArchive(const QStringList &files);
+    void addFilesToCurrentArchive(const QStringList &files,
+                                  const QString &targetDir = QString());
+    QString dropTargetInternalDirectory(const QPoint &pos) const;
+    bool shouldOpenArchiveFile(const QString &path) const;
 
     // External-edit write-back (see ExternalEditManager): confirm and save a
     // file that was edited outside QArchiver back into its archive.
@@ -306,6 +317,9 @@ private:
     QAction *m_extractAct = nullptr;
     QAction *m_oneClickAct = nullptr;
     QAction *m_testAct = nullptr;
+    QAction *m_propertiesAct = nullptr;
+    QAction *m_copyAct = nullptr;
+    QAction *m_pasteAct = nullptr;
     QAction *m_addAct = nullptr;
     QAction *m_deleteAct = nullptr;
     QAction *m_closeAct = nullptr;

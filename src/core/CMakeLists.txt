@@ -19,6 +19,10 @@ add_library(qarchiver_core STATIC
     ArchiveBackendFactory.cpp
     ArchiveBackendFactory.h
 
+    # Read-only archive statistics/properties summary. / 只读压缩包统计/属性摘要。
+    ArchiveInfo.cpp
+    ArchiveInfo.h
+
     # Extraction security preflight. / 解压安全预检。
     ExtractionPreflight.cpp
     ExtractionPreflight.h

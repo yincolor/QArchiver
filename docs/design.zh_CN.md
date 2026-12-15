@@ -40,7 +40,12 @@ QArchiver 是一个基于 Qt 6 的压缩/解压工具，核心思路是：
 - 解压全部或选中条目。
 - 创建 zip、7z、tar、tar.gz、tar.xz、tar.bz2 以及单文件 gz/bz2/xz 压缩流；
   系统安装 `rar` 时可创建 RAR 及 RAR 分卷。
-- 读取 tar.zst / tzst / 单文件 zst（内置 7-Zip 只读支持；创建 zstd 暂不支持）。
+- 读取 tar.zst / tzst / 单文件 zst（libarchive 支持 zstd 时进程内读取，否则内置 7-Zip；创建 zstd 暂不支持）。
+- 读取 cpio / cab / ar / lzh(lha) 以及 deb/rpm 包（只读；libarchive 优先，内置 7-Zip 回退）。
+- 压缩包属性统计与只读属性对话框（现代布局详情面板在无选中时显示摘要）。
+- 解压对话框提供同名目录/直接解压两种方式与最终路径预览；解压与完整性测试使用非模态进度。
+- 拖放入内部目录、跨压缩包复制/粘贴，以及全包递归搜索。
+- 命令行无界面操作：`--list`、`--extract`、`--extract-to`、`--test`、`--add`、`--password`。
 - 向 zip/7z 或未压缩 tar 追加文件。
 - 从 zip/7z 或未压缩 tar 删除条目。
 - 完整性测试。

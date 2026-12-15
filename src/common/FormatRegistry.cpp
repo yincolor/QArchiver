@@ -51,6 +51,13 @@ const QStringList &openableSuffixes()
         QStringLiteral(".xz"),
         QStringLiteral(".zst"),
         QStringLiteral(".iso"),
+        QStringLiteral(".deb"),
+        QStringLiteral(".rpm"),
+        QStringLiteral(".cpio"),
+        QStringLiteral(".cab"),
+        QStringLiteral(".ar"),
+        QStringLiteral(".lzh"),
+        QStringLiteral(".lha"),
         QStringLiteral(".001"),
         QStringLiteral(".part1")
     };
@@ -130,9 +137,10 @@ ArchiveFormat formatFromSuffix(const QString &filePath)
         return ArchiveFormat::Rar5;
     }
     // Old RAR volumes are .r00, .r01, ... (at least two digits).  Do not treat
-    // every .r?? suffix as RAR: .rtf, .rpm and .rst are ordinary files.
+    // every .r?? suffix as RAR: .rtf and .rst are ordinary files (.rpm is
+    // handled below as an RPM package).
     // 旧式 RAR 分卷是 .r00、.r01 等（至少两位数字）；不能把所有 .r?? 都当作
-    // RAR，否则 .rtf、.rpm、.rst 等普通文件会被误判。
+    // RAR，否则 .rtf、.rst 等普通文件会被误判（.rpm 由下方作为 RPM 包处理）。
     static const QRegularExpression rar4SuffixRe(
         QStringLiteral("^\\.r\\d{2,}$"));
     if (rar4SuffixRe.match(ext).hasMatch()) {
@@ -152,6 +160,24 @@ ArchiveFormat formatFromSuffix(const QString &filePath)
     }
     if (ext == QLatin1String(".iso")) {
         return ArchiveFormat::Iso;
+    }
+    if (ext == QLatin1String(".deb")) {
+        return ArchiveFormat::Deb;
+    }
+    if (ext == QLatin1String(".rpm")) {
+        return ArchiveFormat::Rpm;
+    }
+    if (ext == QLatin1String(".cpio")) {
+        return ArchiveFormat::Cpio;
+    }
+    if (ext == QLatin1String(".cab")) {
+        return ArchiveFormat::Cab;
+    }
+    if (ext == QLatin1String(".ar")) {
+        return ArchiveFormat::Ar;
+    }
+    if (ext == QLatin1String(".lzh") || ext == QLatin1String(".lha")) {
+        return ArchiveFormat::Lzh;
     }
     return ArchiveFormat::Unknown;
 }
@@ -208,6 +234,24 @@ ArchiveFormat formatFromName(const QString &name)
     if (token == QLatin1String("iso")) {
         return ArchiveFormat::Iso;
     }
+    if (token == QLatin1String("deb")) {
+        return ArchiveFormat::Deb;
+    }
+    if (token == QLatin1String("rpm")) {
+        return ArchiveFormat::Rpm;
+    }
+    if (token == QLatin1String("cpio")) {
+        return ArchiveFormat::Cpio;
+    }
+    if (token == QLatin1String("cab")) {
+        return ArchiveFormat::Cab;
+    }
+    if (token == QLatin1String("ar")) {
+        return ArchiveFormat::Ar;
+    }
+    if (token == QLatin1String("lzh") || token == QLatin1String("lha")) {
+        return ArchiveFormat::Lzh;
+    }
     return ArchiveFormat::Unknown;
 }
 
@@ -232,6 +276,28 @@ bool isArchivePath(const QString &filePath)
 {
     return isSplitVolume(filePath)
         || formatFromSuffix(filePath) != ArchiveFormat::Unknown;
+}
+
+const QStringList &archiveAliasSuffixes()
+{
+    static const QStringList suffixes = {
+        QStringLiteral("jar"), QStringLiteral("war"),
+        QStringLiteral("ear"), QStringLiteral("apk"),
+        QStringLiteral("xpi"), QStringLiteral("cbz"),
+        QStringLiteral("cbr")
+    };
+    return suffixes;
+}
+
+bool isArchiveAliasPath(const QString &filePath)
+{
+    const QString suffix = kindSuffix(filePath);
+    for (const QString &alias : archiveAliasSuffixes()) {
+        if (suffix.compare(alias, Qt::CaseInsensitive) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 QString stripArchiveExtension(const QString &fileName)
@@ -301,7 +367,14 @@ const QStringList &openGlobPatterns()
         QStringLiteral("*.bz2"),
         QStringLiteral("*.xz"),
         QStringLiteral("*.zst"),
-        QStringLiteral("*.iso")
+        QStringLiteral("*.iso"),
+        QStringLiteral("*.deb"),
+        QStringLiteral("*.rpm"),
+        QStringLiteral("*.cpio"),
+        QStringLiteral("*.cab"),
+        QStringLiteral("*.ar"),
+        QStringLiteral("*.lzh"),
+        QStringLiteral("*.lha")
     };
     return patterns;
 }
@@ -325,7 +398,14 @@ const QStringList &associationSuffixes()
         QStringLiteral(".bz2"),
         QStringLiteral(".xz"),
         QStringLiteral(".zst"),
-        QStringLiteral(".iso")
+        QStringLiteral(".iso"),
+        QStringLiteral(".deb"),
+        QStringLiteral(".rpm"),
+        QStringLiteral(".cpio"),
+        QStringLiteral(".cab"),
+        QStringLiteral(".ar"),
+        QStringLiteral(".lzh"),
+        QStringLiteral(".lha")
     };
     return suffixes;
 }
@@ -342,6 +422,7 @@ const QStringList &archiveLikeSuffixes()
         QStringLiteral("tar.gz"), QStringLiteral("tar.xz"),
         QStringLiteral("tar.bz2"), QStringLiteral("tar.zst"),
         QStringLiteral("7z.001"), QStringLiteral("zip.001"),
+        QStringLiteral("cpio"), QStringLiteral("ar"),
         // Recognized archive types that need an external tool / 需要外部工具的压缩包类型
         QStringLiteral("cab"), QStringLiteral("arj"), QStringLiteral("lzh"),
         QStringLiteral("lha"), QStringLiteral("ace")

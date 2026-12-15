@@ -10,8 +10,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QTemporaryDir>
 
 #include <algorithm>
+#include <memory>
 
 #include <QSet>
 
@@ -357,6 +359,19 @@ void SevenZipBackend::extract(const ExtractOptions &options)
         return;
     }
     if (!result.success()) {
+        const QString errorText = result.stdErr;
+        if (tolerateSkippedLinks()
+            && errorText.contains(QStringLiteral("Dangerous link path was ignored"),
+                                  Qt::CaseInsensitive)) {
+            // 7-Zip skipped only an unsafe/inward-escaping link entry and still
+            // extracted the remaining tree.  The pre-move symlink check below
+            // remains the authoritative safety guard.
+            // 7-Zip 仅跳过了危险链接条目，其余内容已解出；下方移动前复查
+            // 仍然是最终安全防线。
+            LOG_WARN("SevenZipBackend", "7-Zip skipped dangerous link entries in %s",
+                     targetPath().toUtf8().constData());
+            emit outputReady(tr("Skipped unsafe link entries during extraction"));
+        } else {
         FileUtils::removeTemporaryDirectory(tempDir);
         if (isMissingVolumeError(result)) {
             emit errorOccurred(ArchiveErrorCode::VolumeMissing,
@@ -379,6 +394,7 @@ void SevenZipBackend::extract(const ExtractOptions &options)
                                tr("Extraction failed: %1").arg(errorText.trimmed()));
         }
         return;
+        }
     }
 
 #ifndef Q_OS_WIN
@@ -589,13 +605,41 @@ void SevenZipBackend::addFiles(const AddFilesOptions &options)
 
     // External-edit write-back switches 7-Zip into "run inside the staged
     // archive root" mode so the edited file replaces the member it came from.
+    // A non-empty targetDir stages the sources below that internal directory.
     // 外部编辑写回会让 7-Zip 在暂存的压缩包根目录中运行，
-    // 使被编辑的文件替换它原来的成员。
+    // 使被编辑的文件替换它原来的成员。targetDir 非空时把源项暂存到目标
+    // 内部目录下。
     const bool writeBack = !options.sourceRoot.isEmpty();
+    const bool hasTargetDir = !options.targetDir.trimmed().isEmpty();
+    const bool relativeMode = writeBack || hasTargetDir;
     QStringList sourceFiles;
     QString workingDir;
     QString sourceEncoding = QStringLiteral("UTF-8");
-    if (writeBack) {
+    std::unique_ptr<QTemporaryDir> targetStage;
+    if (hasTargetDir) {
+        targetStage = std::make_unique<QTemporaryDir>(
+            QDir(QDir::tempPath()).filePath(
+                QStringLiteral("qarchiver-add-target-XXXXXX")));
+        if (!targetStage->isValid()) {
+            emit errorOccurred(ArchiveErrorCode::PermissionDenied,
+                               tr("Cannot create a temporary directory"));
+            return;
+        }
+        QString stageError;
+        if (!FileUtils::stageEntriesForTarget(
+                options.sourceFiles, options.sourceRoot, options.targetDir,
+                targetStage->path(), &sourceFiles, &stageError)) {
+            emit errorOccurred(
+                stageError.contains(QStringLiteral("unsafe"))
+                    ? ArchiveErrorCode::PathTraversalBlocked
+                    : ArchiveErrorCode::Unknown,
+                stageError.isEmpty() ? tr("Could not prepare the source files for adding")
+                                     : stageError);
+            return;
+        }
+        workingDir = targetStage->path();
+        sourceEncoding = QStringLiteral("UTF-8");
+    } else if (writeBack) {
         sourceEncoding = options.nameEncoding.isEmpty()
             ? QStringLiteral("UTF-8")
             : options.nameEncoding;
@@ -628,7 +672,9 @@ void SevenZipBackend::addFiles(const AddFilesOptions &options)
         return;
     }
     args << QStringLiteral("-spd")
-         << QStringLiteral("--") << options.archivePath;
+         << QStringLiteral("--")
+         << (relativeMode ? QFileInfo(options.archivePath).absoluteFilePath()
+                          : options.archivePath);
 
     const ProcessResult result = ProcessRunner::run(
         sevenZip, args, QString(), QProcessEnvironment(),
@@ -757,6 +803,12 @@ void SevenZipBackend::testArchive(const TestOptions &options)
         return;
     }
     if (!result.success()) {
+        if (tolerateSkippedLinks()
+            && result.stdErr.contains(QStringLiteral("Dangerous link path was ignored"),
+                                      Qt::CaseInsensitive)) {
+            emit operationFinished(true, tr("Archive integrity verified"));
+            return;
+        }
         if (isMissingVolumeError(result)) {
             emit errorOccurred(ArchiveErrorCode::VolumeMissing,
                                tr("A required archive volume is missing"));

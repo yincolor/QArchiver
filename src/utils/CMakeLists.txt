@@ -62,6 +62,11 @@ target_link_libraries(qarchiver_utils PUBLIC
     Qt6::Core
 )
 
+if(QARCHIVER_HAS_LIBARCHIVE)
+    target_link_libraries(qarchiver_utils PRIVATE ${QARCHIVER_LIBARCHIVE_TARGET})
+    target_compile_definitions(qarchiver_utils PRIVATE QARCHIVER_HAS_LIBARCHIVE)
+endif()
+
 if(WIN32)
     # RegCreateKeyEx / RegGetValueW and SHChangeNotify.
     # RegCreateKeyEx / RegGetValueW 与 SHChangeNotify。

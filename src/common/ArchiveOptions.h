@@ -80,6 +80,12 @@ struct AddFilesOptions {
     // nameEncoding 指定列表文件代码页；为空表示 UTF-8。
     QString     sourceRoot;
     QString     nameEncoding;
+    // Internal archive directory where dropped/copied entries are placed.
+    // Empty means the archive root.  Relative paths in sourceFiles are kept
+    // below this directory when sourceRoot is set.
+    // 拖入/复制条目放入压缩包内的目标目录。为空表示根目录；
+    // sourceRoot 非空时，sourceFiles 中的相对路径会保留在目标目录下。
+    QString     targetDir;
 };
 
 // Options for deleteFiles() / deleteFiles() 选项

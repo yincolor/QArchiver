@@ -144,11 +144,13 @@ void MainWindow::startExtract(const ExtractOptions &opts)
 
     ArchiveManager::instance().extract(options);
     if (ArchiveManager::instance().isBusy()) {
-        showProgressDialog(tr("Extracting..."));
+        showProgressDialog(tr("Extracting..."), true);
     }
+    updateActionsState();
 }
 
-void MainWindow::addFilesToCurrentArchive(const QStringList &files)
+void MainWindow::addFilesToCurrentArchive(const QStringList &files,
+                                          const QString &targetDir)
 {
     ArchiveBackend *backend = ArchiveManager::instance().backend();
     if (!backend || files.isEmpty()) {
@@ -166,6 +168,7 @@ void MainWindow::addFilesToCurrentArchive(const QStringList &files)
     options.password = m_currentPassword;
     options.compressionLevel = AppSettings::instance().defaultCompressionLevel();
     options.followSymlinks = AppSettings::instance().followSymlinks();
+    options.targetDir = targetDir;
 
     m_currentOp = UiOp::Add;
     showProgressDialog(tr("Adding Files..."));
@@ -400,7 +403,7 @@ void MainWindow::beginOneClickExtract()
         tr("One-click extracting to %1").arg(plan.destination), 8000);
     manager.extract(plan.options);
     if (manager.isBusy()) {
-        showProgressDialog(tr("One-click Extract..."));
+        showProgressDialog(tr("One-click Extract..."), true);
     }
     updateActionsState();
 }

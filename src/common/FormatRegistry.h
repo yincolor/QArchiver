@@ -48,6 +48,16 @@ bool isSplitVolume(const QString &filePath);
 // 路径是否看起来是 QArchiver 可以打开的压缩包。
 bool isArchivePath(const QString &filePath);
 
+// Archive-alias suffixes (ZIP/JAR/APK/CBZ families) that should only be opened
+// after magic confirmation.  Office documents (docx/xlsx/pptx) are excluded.
+// 仅在魔数确认后才打开的压缩包别名后缀（ZIP/JAR/APK/CBZ 家族）。
+// 排除 Office 文档（docx/xlsx/pptx）。
+const QStringList &archiveAliasSuffixes();
+
+// Whether the path has an archive-alias suffix (does not inspect content).
+// 路径是否具有压缩包别名后缀（不检查内容）。
+bool isArchiveAliasPath(const QString &filePath);
+
 // Remove the archive suffix from a file name ("a.tar.gz" -> "a",
 // "a.7z.001" -> "a").  Returns the input unchanged when no suffix matches.
 // 去掉文件名中的压缩包后缀（"a.tar.gz" -> "a"、"a.7z.001" -> "a"）。

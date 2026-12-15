@@ -10,13 +10,16 @@
 #include <QFileInfo>
 #include <QSet>
 
+#include <algorithm>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <archive.h>
 #include <archive_entry.h>
 
 #ifndef Q_OS_WIN
+#include <sys/stat.h>
 #include <unistd.h>
 #else
 #include <windows.h>
@@ -34,15 +37,116 @@ namespace {
 // 同时不会明显影响进度更新与取消延迟。
 constexpr size_t kBlockSize = 256 * 1024;
 
-struct ReaderDeleter {
-    void operator()(struct archive *reader) const
+struct NestedReadState {
+    struct archive *outer = nullptr;
+    char buffer[kBlockSize];
+};
+
+la_ssize_t nestedReadCallback(struct archive *, void *client, const void **block)
+{
+    auto *state = static_cast<NestedReadState *>(client);
+    const la_ssize_t bytes = archive_read_data(
+        state->outer, state->buffer, sizeof(state->buffer));
+    if (bytes < 0) {
+        return -1;
+    }
+    *block = state->buffer;
+    return bytes;
+}
+
+la_int64_t nestedSkipCallback(struct archive *, void *, la_int64_t)
+{
+    // Returning 0 tells libarchive to read through the data instead of seeking.
+    // 返回 0 表示无法跳过，由 libarchive 继续读取数据。
+    return 0;
+}
+
+struct ArchiveStream {
+    struct archive *inner = nullptr;
+    struct archive *outer = nullptr;
+    std::unique_ptr<NestedReadState> nested;
+    // Virtual path prefix applied to this view's entries ("DEBIAN/" for the
+    // control archive of a .deb, empty for the payload and other formats).
+    // 应用于此视图条目路径的虚拟前缀（.deb 的 control 归档为 "DEBIAN/"，
+    // 载荷与其他格式为空）。
+    QString prefix;
+
+    ~ArchiveStream()
     {
-        if (reader) {
-            archive_read_free(reader);
+        if (inner) {
+            archive_read_free(inner);
+        }
+        nested.reset();
+        if (outer) {
+            archive_read_free(outer);
         }
     }
 };
-using ReaderPtr = std::unique_ptr<struct archive, ReaderDeleter>;
+
+// A logical reader may expose several sequential views (e.g. a .deb's data
+// archive at the root followed by its control archive under DEBIAN/).
+// 一个逻辑读取器可以依次暴露多个视图（例如 .deb 的 data 归档位于根目录，
+// 随后是放在 DEBIAN/ 下的 control 归档）。
+class ReaderPtr {
+public:
+    ReaderPtr() = default;
+    explicit ReaderPtr(std::unique_ptr<ArchiveStream> stream)
+    {
+        add(std::move(stream));
+    }
+    ReaderPtr(ReaderPtr &&) noexcept = default;
+    ReaderPtr &operator=(ReaderPtr &&) noexcept = default;
+    ReaderPtr(const ReaderPtr &) = delete;
+    ReaderPtr &operator=(const ReaderPtr &) = delete;
+
+    void add(std::unique_ptr<ArchiveStream> stream)
+    {
+        if (stream) {
+            m_views.push_back(std::move(stream));
+        }
+    }
+
+    struct archive *get() const
+    {
+        if (m_current >= m_views.size()) {
+            return nullptr;
+        }
+        return m_views[m_current]->inner;
+    }
+    QString prefix() const
+    {
+        if (m_current >= m_views.size()) {
+            return QString();
+        }
+        return m_views[m_current]->prefix;
+    }
+    // Advances to the next entry, transparently moving to the next view when
+    // the current one ends.  Returns the libarchive status of the entry.
+    // 前进到下一个条目；当前视图结束时自动切换到下一个视图。
+    // 返回该条目的 libarchive 状态码。
+    int nextHeader(struct archive_entry **entry)
+    {
+        while (m_current < m_views.size()) {
+            const int result = archive_read_next_header(get(), entry);
+            if (result == ARCHIVE_EOF) {
+                ++m_current;
+                continue;
+            }
+            return result;
+        }
+        return ARCHIVE_EOF;
+    }
+    explicit operator bool() const { return !m_views.empty(); }
+    void reset()
+    {
+        m_views.clear();
+        m_current = 0;
+    }
+
+private:
+    std::vector<std::unique_ptr<ArchiveStream>> m_views;
+    size_t m_current = 0;
+};
 
 // libarchive entry names are decoded by the backend itself: the zip reader
 // only yields UTF-8 when the archive carries the UTF-8 flag, and legacy
@@ -61,22 +165,16 @@ QString libarchiveError(struct archive *reader)
     return QStringLiteral("unknown libarchive error");
 }
 
-ReaderPtr openReader(const QString &filePath, ArchiveFormat fmt,
-                     const QString &password, QString *errorOut)
+void configureReader(struct archive *reader, ArchiveFormat fmt,
+                     const QString &password)
 {
-    ReaderPtr reader(archive_read_new());
-    if (!reader) {
-        *errorOut = QStringLiteral("libarchive: failed to allocate a reader");
-        return {};
-    }
-
-    archive_read_support_filter_all(reader.get());
-    archive_read_support_format_all(reader.get());
-    // Pure gz/bz2/xz streams have no header of their own; the raw reader
+    archive_read_support_filter_all(reader);
+    archive_read_support_format_all(reader);
+    // Pure gz/bz2/xz/zst streams have no header of their own; the raw reader
     // exposes them as a single unnamed entry.
-    // 纯 gz/bz2/xz 流没有自身头部；raw 读取器将其作为单个无名条目暴露。
+    // 纯 gz/bz2/xz/zst 流没有自身头部；raw 读取器将其作为单个无名条目暴露。
     if (isStreamFamily(fmt)) {
-        archive_read_support_format_raw(reader.get());
+        archive_read_support_format_raw(reader);
     }
 
     // Per-format "hdrcharset" is deliberately not used here: libarchive would
@@ -88,16 +186,170 @@ ReaderPtr openReader(const QString &filePath, ArchiveFormat fmt,
     // （见 LibArchiveBackend::decodeEntryString）。
 
     if (!password.isEmpty()) {
-        archive_read_add_passphrase(reader.get(), password.toUtf8().constData());
+        archive_read_add_passphrase(reader, password.toUtf8().constData());
     }
+}
 
-    const QByteArray nativePath = QFile::encodeName(filePath);
-    if (archive_read_open_filename(reader.get(), nativePath.constData(), kBlockSize)
-        != ARCHIVE_OK) {
-        *errorOut = libarchiveError(reader.get());
+std::unique_ptr<ArchiveStream> openFileStream(const QString &filePath,
+                                              ArchiveFormat fmt,
+                                              const QString &password,
+                                              QString *errorOut)
+{
+    auto stream = std::make_unique<ArchiveStream>();
+    stream->inner = archive_read_new();
+    if (!stream->inner) {
+        *errorOut = QStringLiteral("libarchive: failed to allocate a reader");
         return {};
     }
+    configureReader(stream->inner, fmt, password);
+
+    const QByteArray nativePath = QFile::encodeName(filePath);
+    if (archive_read_open_filename(stream->inner, nativePath.constData(),
+                                   kBlockSize) != ARCHIVE_OK) {
+        *errorOut = libarchiveError(stream->inner);
+        return {};
+    }
+    return stream;
+}
+
+bool isDebMember(const QString &member, const char *baseName)
+{
+    const QString base = QString::fromLatin1(baseName);
+    return member == base || member.startsWith(base + QLatin1Char('.'));
+}
+
+// Opens one member of a .deb ar container as a nested tar stream, applying
+// @p prefix to all of its entries.  The container is opened separately for
+// each member so member order inside the ar archive does not matter.
+// 将 .deb ar 容器中的某个成员作为嵌套 tar 流打开，并为其所有条目加上
+// @p prefix。每个成员单独打开容器，因此不受 ar 内成员顺序影响。
+std::unique_ptr<ArchiveStream> openDebMember(const QString &filePath,
+                                             const QString &prefix,
+                                             const char *baseName,
+                                             const QString &password,
+                                             QString *errorOut,
+                                             bool *memberFound)
+{
+    *memberFound = false;
+    std::unique_ptr<ArchiveStream> outer = openFileStream(
+        filePath, ArchiveFormat::Deb, password, errorOut);
+    if (!outer) {
+        return {};
+    }
+
+    struct archive_entry *entry = nullptr;
+    bool found = false;
+    while (archive_read_next_header(outer->inner, &entry) == ARCHIVE_OK) {
+        const char *raw = archive_entry_pathname(entry);
+        const QString member = raw
+            ? FileUtils::normalizeEntryPath(QString::fromUtf8(raw))
+            : QString();
+        if (isDebMember(member, baseName)) {
+            found = true;
+            break;
+        }
+        archive_read_data_skip(outer->inner);
+    }
+    if (!found) {
+        if (errorOut) {
+            errorOut->clear();
+        }
+        return {};
+    }
+    *memberFound = true;
+
+    auto stream = std::make_unique<ArchiveStream>();
+    stream->outer = outer->inner;
+    outer->inner = nullptr;
+    stream->prefix = prefix;
+    stream->nested = std::make_unique<NestedReadState>();
+    stream->nested->outer = stream->outer;
+
+    stream->inner = archive_read_new();
+    if (!stream->inner) {
+        if (errorOut) {
+            *errorOut = QStringLiteral("libarchive: failed to allocate a reader");
+        }
+        return {};
+    }
+    configureReader(stream->inner, ArchiveFormat::Tar, QString());
+    if (archive_read_open2(stream->inner, stream->nested.get(), nullptr,
+                           nestedReadCallback, nestedSkipCallback, nullptr)
+        != ARCHIVE_OK) {
+        if (errorOut) {
+            *errorOut = libarchiveError(stream->inner);
+        }
+        return {};
+    }
+    return stream;
+}
+
+// A .deb is an ar container.  Like file-roller, expose the payload
+// (data.tar.*) at the root and the control members (control.tar.*) under
+// DEBIAN/; debian-binary itself stays hidden.  libarchive's filter layer
+// detects and decodes the inner compression as each stream is opened.
+// .deb 是 ar 容器。与 file-roller 一致，将载荷 data.tar.* 暴露在根目录，
+// 并将控制信息 control.tar.* 放在 DEBIAN/ 下；debian-binary 本身仍然隐藏。
+// 打开流时 libarchive 的过滤器会自动识别并解压内层压缩。
+ReaderPtr openDebReader(const QString &filePath, const QString &password,
+                        QString *errorOut)
+{
+    QString dataError;
+    bool foundData = false;
+    std::unique_ptr<ArchiveStream> data = openDebMember(
+        filePath, QString(), "data.tar", password, &dataError, &foundData);
+    if (!data) {
+        if (foundData) {
+            // The payload exists but cannot be opened: report the real error.
+            // 载荷存在但无法打开：报告真实错误。
+            if (errorOut) {
+                *errorOut = dataError;
+            }
+            return {};
+        }
+        // Not a recognisable package layout: fall back to the plain ar view
+        // instead of failing the open.
+        // 不是可识别的包结构时退回普通 ar 视图，而不是直接打开失败。
+        if (errorOut) {
+            errorOut->clear();
+        }
+        std::unique_ptr<ArchiveStream> fallback = openFileStream(
+            filePath, ArchiveFormat::Deb, password, errorOut);
+        if (!fallback) {
+            return {};
+        }
+        return ReaderPtr(std::move(fallback));
+    }
+
+    ReaderPtr reader(std::move(data));
+
+    QString controlError;
+    bool foundControl = false;
+    std::unique_ptr<ArchiveStream> control = openDebMember(
+        filePath, QStringLiteral("DEBIAN/"), "control.tar", password,
+        &controlError, &foundControl);
+    if (!control && foundControl) {
+        if (errorOut) {
+            *errorOut = controlError;
+        }
+        return {};
+    }
+    reader.add(std::move(control));
     return reader;
+}
+
+ReaderPtr openReader(const QString &filePath, ArchiveFormat fmt,
+                     const QString &password, QString *errorOut)
+{
+    if (fmt == ArchiveFormat::Deb) {
+        return openDebReader(filePath, password, errorOut);
+    }
+    std::unique_ptr<ArchiveStream> stream = openFileStream(
+        filePath, fmt, password, errorOut);
+    if (!stream) {
+        return {};
+    }
+    return ReaderPtr(std::move(stream));
 }
 
 bool isUnderSkipped(const QString &path, const QSet<QString> &skipped)
@@ -158,6 +410,24 @@ bool createHardLink(const QString &target, const QString &linkPath)
 #endif
 }
 
+#ifndef Q_OS_WIN
+void applyUnixMode(const QString &path, int mode)
+{
+    // Keep only ordinary rwx bits: setuid/setgid/sticky from untrusted
+    // archives are never restored.
+    // 仅保留普通 rwx 位：绝不恢复不可信归档中的 setuid/setgid/sticky。
+    const mode_t masked = static_cast<mode_t>(mode & 0777);
+    if (masked == 0) {
+        return;
+    }
+    const QByteArray nativePath = QFile::encodeName(path);
+    if (::chmod(nativePath.constData(), masked) != 0) {
+        LOG_WARN("LibArchiveBackend", "Failed to restore mode %o on %s",
+                 static_cast<unsigned>(masked), path.toUtf8().constData());
+    }
+}
+#endif
+
 } // namespace
 
 LibArchiveBackend::LibArchiveBackend(ArchiveFormat fmt, QObject *parent)
@@ -171,7 +441,7 @@ QString LibArchiveBackend::inferStreamName() const
     QFileInfo info(m_archivePath);
     QString baseName = info.fileName();
     const QStringList suffixes = {QStringLiteral(".gz"), QStringLiteral(".bz2"),
-                                  QStringLiteral(".xz")};
+                                  QStringLiteral(".xz"), QStringLiteral(".zst")};
     for (const QString &suffix : suffixes) {
         if (baseName.endsWith(suffix, Qt::CaseInsensitive)) {
             baseName.chop(suffix.size());
@@ -321,14 +591,16 @@ void LibArchiveBackend::listContents(const ListOptions &options)
         QByteArray rawPath;     // empty when libarchive already had UTF-8
         QByteArray rawLinkTarget;
         QByteArray rawHardLinkTarget;
+        QString prefix;         // virtual view prefix ("DEBIAN/" for control)
     };
 
     QList<PendingEntry> pending;
     struct archive_entry *entry = nullptr;
     int result = ARCHIVE_OK;
 
-    while ((result = archive_read_next_header(reader.get(), &entry)) == ARCHIVE_OK) {
+    while ((result = reader.nextHeader(&entry)) == ARCHIVE_OK) {
         PendingEntry pendingEntry;
+        pendingEntry.prefix = reader.prefix();
         ArchiveEntry &item = pendingEntry.item;
 
         if (const char *utf8 = archive_entry_pathname_utf8(entry)) {
@@ -408,6 +680,9 @@ void LibArchiveBackend::listContents(const ListOptions &options)
 
         if (item.path.isEmpty() || item.path == QStringLiteral(".")) {
             continue;
+        }
+        if (!pendingEntry.prefix.isEmpty()) {
+            item.path = pendingEntry.prefix + item.path;
         }
 
         if (isStreamFamily(m_format) && entries.isEmpty()) {
@@ -543,6 +818,9 @@ void LibArchiveBackend::extract(const ExtractOptions &options)
         }
     }
     QList<QPair<QString, QString>> pendingHardLinks;
+#ifndef Q_OS_WIN
+    QList<QPair<QString, int>> directoryModes;
+#endif
 
     int currentEntry = 0;
     qint64 writtenBytes = 0;
@@ -552,13 +830,27 @@ void LibArchiveBackend::extract(const ExtractOptions &options)
     struct archive_entry *entry = nullptr;
     int result = ARCHIVE_OK;
 
-    while ((result = archive_read_next_header(reader.get(), &entry)) == ARCHIVE_OK) {
+    while ((result = reader.nextHeader(&entry)) == ARCHIVE_OK) {
         if (isCancelled()) {
             cancelled = true;
             break;
         }
 
-        const QString relative = FileUtils::normalizeEntryPath(entryPathString(entry));
+        QString relative = FileUtils::normalizeEntryPath(entryPathString(entry));
+        const QString viewPrefix = reader.prefix();
+        if (!viewPrefix.isEmpty() && !relative.isEmpty()
+            && relative != QStringLiteral(".")) {
+            relative = viewPrefix + relative;
+        }
+        if (isStreamFamily(m_format)
+            && (relative.isEmpty() || relative == QLatin1String("data"))) {
+            // Raw streams expose the placeholder name "data"; listContents()
+            // replaces it with the inferred file name, so extraction must use
+            // the same name (and match the selected path from the listing).
+            // 原始流暴露占位名 "data"；列表时已替换为推断文件名，
+            // 解压时也必须使用相同名称（并匹配列表中的选中路径）。
+            relative = inferStreamName();
+        }
         if (relative.isEmpty() || relative == QStringLiteral(".")) {
             archive_read_data_skip(reader.get());
             continue;
@@ -584,6 +876,12 @@ void LibArchiveBackend::extract(const ExtractOptions &options)
                 emit errorOccurred(ArchiveErrorCode::PermissionDenied, failure);
                 break;
             }
+#ifndef Q_OS_WIN
+            const int dirPerm = static_cast<int>(archive_entry_perm(entry));
+            if (dirPerm != 0) {
+                directoryModes.append({relative, dirPerm});
+            }
+#endif
             continue;
         }
 
@@ -624,8 +922,12 @@ void LibArchiveBackend::extract(const ExtractOptions &options)
         }
 
         if (const char *hardTarget = archive_entry_hardlink(entry)) {
-            const QString target = FileUtils::normalizeEntryPath(
+            QString target = FileUtils::normalizeEntryPath(
                 decodeEntryString(QByteArray(hardTarget)));
+            if (!viewPrefix.isEmpty() && !target.isEmpty()
+                && target != QStringLiteral(".")) {
+                target = viewPrefix + target;
+            }
             if (target.isEmpty()
                 || FileUtils::isPathTraversal(target, tempDir)
                 || FileUtils::isPathTraversal(relative, tempDir)) {
@@ -713,6 +1015,13 @@ void LibArchiveBackend::extract(const ExtractOptions &options)
                                 QFileDevice::FileModificationTime);
             written.close();
         }
+#ifndef Q_OS_WIN
+        // Apply file permissions after setting mtime: a read-only mode would
+        // otherwise prevent the ReadWrite open used for setFileTime().
+        // 在设置 mtime 后应用文件权限：否则只读权限会阻止 setFileTime()
+        // 使用的 ReadWrite 打开。
+        applyUnixMode(outPath, static_cast<int>(archive_entry_perm(entry)));
+#endif
 
         if (!failure.isEmpty() || cancelled) {
             break;
@@ -800,6 +1109,28 @@ void LibArchiveBackend::extract(const ExtractOptions &options)
         return;
     }
 
+#ifndef Q_OS_WIN
+    // Restore directory modes only after the tree has been moved, deepest
+    // first, so a read-only parent can never block creating children.
+    // 目录权限在移动到目标位置后按层级由深到浅恢复，
+    // 只读父目录不会阻止创建子项。
+    std::sort(directoryModes.begin(), directoryModes.end(),
+              [](const QPair<QString, int> &a, const QPair<QString, int> &b) {
+                  return a.first.count(QLatin1Char('/'))
+                      > b.first.count(QLatin1Char('/'));
+              });
+    for (const auto &[relative, mode] : directoryModes) {
+        const QString finalRelative = options.preservePaths
+            ? relative
+            : QFileInfo(relative).fileName();
+        const QString finalPath = QDir(options.destDir).filePath(finalRelative);
+        const QFileInfo info(finalPath);
+        if (info.exists() && info.isDir() && !info.isSymLink()) {
+            applyUnixMode(finalPath, mode);
+        }
+    }
+#endif
+
     emit progressChanged(100, totalEntries > 0 ? totalEntries : 1,
                          totalEntries > 0 ? totalEntries : 1, -1);
     emit operationFinished(true, tr("Extraction completed"));
@@ -841,7 +1172,7 @@ void LibArchiveBackend::testArchive(const TestOptions &options)
     int result = ARCHIVE_OK;
     int tested = 0;
 
-    while ((result = archive_read_next_header(reader.get(), &entry)) == ARCHIVE_OK) {
+    while ((result = reader.nextHeader(&entry)) == ARCHIVE_OK) {
         if (isCancelled()) {
             emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
             return;
@@ -879,6 +1210,19 @@ void LibArchiveBackend::testArchive(const TestOptions &options)
     LOG_INFO("LibArchiveBackend", "Verified %d entries in %s", tested,
              m_archivePath.toUtf8().constData());
     emit operationFinished(true, tr("Archive integrity verified"));
+}
+
+bool LibArchiveBackend::supportsZstd()
+{
+    struct archive *probe = archive_read_new();
+    if (!probe) {
+        return false;
+    }
+    const int result = archive_read_support_filter_zstd(probe);
+    archive_read_free(probe);
+    // ARCHIVE_OK: built-in zstd; ARCHIVE_WARN: external program available.
+    // ARCHIVE_OK：内置 zstd；ARCHIVE_WARN：有可用的外部程序。
+    return result == ARCHIVE_OK || result == ARCHIVE_WARN;
 }
 
 void LibArchiveBackend::closeArchive()

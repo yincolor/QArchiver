@@ -58,6 +58,13 @@ public:
     bool supportsVolume() const override { return false; }
     bool supportsAppend() const override { return false; }
 
+    // Runtime capability probe: whether this libarchive build can decode zstd
+    // (built in or through an external helper).  The factory only routes
+    // .tar.zst/.zst to libarchive when this returns true.
+    // 运行时能力探测：当前 libarchive 是否能解码 zstd（内置或外部辅助程序）。
+    // 仅当返回 true 时，工厂才把 .tar.zst/.zst 交给 libarchive。
+    static bool supportsZstd();
+
 private:
     // Translate a libarchive error string into the QArchiver error model.
     // Emits passwordRequested() when a password is missing, so the manager can

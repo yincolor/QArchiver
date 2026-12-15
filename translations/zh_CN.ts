@@ -4,23 +4,18 @@
 <context>
     <name>ArchiveFolderPane</name>
     <message>
-        <location filename="../src/ui/widgets/ArchiveFolderPane.cpp" line="+73"/>
-        <location line="+98"/>
+        <location filename="../src/ui/widgets/ArchiveFolderPane.cpp" line="+98"/>
+        <location line="+129"/>
         <source>Folders</source>
         <translation>文件夹</translation>
     </message>
     <message>
-        <location line="-74"/>
+        <location line="-105"/>
         <source>Details</source>
         <translation>详细信息</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Select a file to view its details.</source>
-        <translation>选择文件以查看详细信息。</translation>
-    </message>
-    <message>
-        <location line="+22"/>
+        <location line="+57"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
@@ -30,32 +25,61 @@
         <translation>类型：</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-25"/>
+        <location line="+26"/>
         <source>Size:</source>
         <translation>大小：</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Packed:</source>
-        <translation>压缩后：</translation>
+        <translation>压缩后大小：</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-24"/>
+        <location line="+25"/>
         <source>Ratio:</source>
         <translation>压缩比：</translation>
     </message>
     <message>
+        <location line="-38"/>
+        <location line="+294"/>
+        <source>No archive open</source>
+        <translation>未打开压缩包</translation>
+    </message>
+    <message>
+        <location line="-285"/>
+        <source>Format:</source>
+        <translation>格式：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Contents:</source>
+        <translation>内容：</translation>
+    </message>
+    <message>
         <location line="+1"/>
+        <source>Unpacked:</source>
+        <translation>解压后大小：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+25"/>
         <source>Modified:</source>
         <translation>修改时间：</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-23"/>
+        <source>Capabilities:</source>
+        <translation>能力：</translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Path:</source>
         <translation>路径：</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+42"/>
         <source>Places</source>
         <translation>位置</translation>
     </message>
@@ -100,7 +124,12 @@
         <translation>文件系统</translation>
     </message>
     <message>
-        <location line="+190"/>
+        <location line="+196"/>
+        <source>%1 files, %2 folders</source>
+        <translation>%1 个文件，%2 个文件夹</translation>
+    </message>
+    <message>
+        <location line="+50"/>
         <source>Archive root</source>
         <translation>压缩包根目录</translation>
     </message>
@@ -121,10 +150,38 @@
     </message>
 </context>
 <context>
+    <name>ArchiveInfo</name>
+    <message>
+        <location filename="../src/core/ArchiveInfo.cpp" line="+95"/>
+        <source>read-only</source>
+        <translation>只读</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>read/write</source>
+        <translation>读写</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>add/delete</source>
+        <translation>添加/删除</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>encryption</source>
+        <translation>加密</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>split volumes</source>
+        <translation>分卷</translation>
+    </message>
+</context>
+<context>
     <name>ArchiveManager</name>
     <message>
-        <location filename="../src/core/ArchiveManager.cpp" line="+105"/>
-        <location line="+227"/>
+        <location filename="../src/core/ArchiveManager.cpp" line="+117"/>
+        <location line="+254"/>
         <location filename="../src/core/ArchiveManagerDispatch.cpp" line="+43"/>
         <source>Another operation is already in progress</source>
         <translation>另一个操作正在进行中</translation>
@@ -136,7 +193,7 @@
         <translation>无法派发压缩包操作</translation>
     </message>
     <message>
-        <location filename="../src/core/ArchiveManager.cpp" line="-220"/>
+        <location filename="../src/core/ArchiveManager.cpp" line="-247"/>
         <source>File does not exist: %1</source>
         <translation>文件不存在：%1</translation>
     </message>
@@ -146,23 +203,23 @@
         <translation>文件不可读：%1</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+64"/>
         <source>Unrecognized archive format or file is corrupted: %1</source>
         <translation>无法识别的压缩格式或文件已损坏：%1</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+162"/>
+        <location line="+188"/>
         <source>No backend available for format: %1</source>
         <translation>没有可用于该格式的后端：%1</translation>
     </message>
     <message>
-        <location line="-139"/>
+        <location line="-159"/>
         <source>Failed to open archive: %1</source>
         <translation>无法打开压缩包：%1</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+97"/>
         <source>Cannot create destination directory: %1</source>
         <translation>无法创建目标目录：%1</translation>
     </message>
@@ -177,7 +234,12 @@
         <translation>未选择源文件</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+5"/>
+        <source>This archive format is read-only and cannot be created: %1</source>
+        <translation>该压缩格式为只读，无法创建：%1</translation>
+    </message>
+    <message>
+        <location line="+31"/>
         <source>Cannot create target directory: %1</source>
         <translation>无法创建目标目录：%1</translation>
     </message>
@@ -192,12 +254,12 @@
         <translation>无法派发压缩操作</translation>
     </message>
     <message>
-        <location line="+188"/>
+        <location line="+192"/>
         <source>Cancelled</source>
         <translation>已取消</translation>
     </message>
     <message>
-        <location filename="../src/core/ArchiveManagerDispatch.cpp" line="+118"/>
+        <location filename="../src/core/ArchiveManagerDispatch.cpp" line="+138"/>
         <source>Failed to finalize the compressed archive</source>
         <translation>无法完成压缩包写入</translation>
     </message>
@@ -207,12 +269,12 @@
         <translation>libarchive 无法处理此压缩包，改用 7z 命令行。</translation>
     </message>
     <message>
-        <location filename="../src/core/ArchiveManager.cpp" line="-359"/>
-        <location line="+37"/>
-        <location line="+143"/>
+        <location filename="../src/core/ArchiveManager.cpp" line="-390"/>
+        <location line="+42"/>
+        <location line="+165"/>
         <location line="+30"/>
         <location line="+30"/>
-        <location filename="../src/core/ArchiveManagerDispatch.cpp" line="-285"/>
+        <location filename="../src/core/ArchiveManagerDispatch.cpp" line="-305"/>
         <source>No archive open</source>
         <translation>未打开压缩包</translation>
     </message>
@@ -230,6 +292,200 @@
         <location line="+42"/>
         <source>Too many failed password attempts.</source>
         <translation>密码错误次数过多。</translation>
+    </message>
+</context>
+<context>
+    <name>ArchivePropertiesDialog</name>
+    <message>
+        <location filename="../src/ui/dialogs/ArchivePropertiesDialog.cpp" line="+79"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+37"/>
+        <source>Name:</source>
+        <translation>名称：</translation>
+    </message>
+    <message>
+        <location line="-36"/>
+        <location line="+38"/>
+        <source>Path:</source>
+        <translation>路径：</translation>
+    </message>
+    <message>
+        <location line="-37"/>
+        <source>Format:</source>
+        <translation>格式：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+38"/>
+        <location line="+62"/>
+        <source>Size:</source>
+        <translation>大小：</translation>
+    </message>
+    <message>
+        <location line="-99"/>
+        <location line="+48"/>
+        <source>Modified:</source>
+        <translation>修改时间：</translation>
+    </message>
+    <message>
+        <location line="-47"/>
+        <source>Contents:</source>
+        <translation>内容：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 files, %2 folders</source>
+        <translation>%1 个文件，%2 个文件夹</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unpacked:</source>
+        <translation>解压后大小：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+34"/>
+        <location line="+61"/>
+        <source>Packed:</source>
+        <translation>压缩后大小：</translation>
+    </message>
+    <message>
+        <location line="-93"/>
+        <location line="+34"/>
+        <location line="+60"/>
+        <source>Ratio:</source>
+        <translation>压缩比：</translation>
+    </message>
+    <message>
+        <location line="-93"/>
+        <location line="+41"/>
+        <location line="+53"/>
+        <source>Encrypted:</source>
+        <translation>加密：</translation>
+    </message>
+    <message>
+        <location line="-94"/>
+        <location line="+41"/>
+        <location line="+53"/>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <location line="-94"/>
+        <location line="+41"/>
+        <location line="+53"/>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+    <message>
+        <location line="-93"/>
+        <source>Name encoding:</source>
+        <translation>文件名编码：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Backend:</source>
+        <translation>后端：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Capabilities:</source>
+        <translation>能力：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Modification:</source>
+        <translation>修改：</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Read-only</source>
+        <translation>只读</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Archive Properties - %1</source>
+        <translation>压缩包属性 - %1</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+64"/>
+        <source>Archive:</source>
+        <translation>压缩包：</translation>
+    </message>
+    <message>
+        <location line="-62"/>
+        <source>Type:</source>
+        <translation>类型：</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Link target:</source>
+        <translation>链接目标：</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Hard link target:</source>
+        <translation>硬链接目标：</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Entry Properties - %1</source>
+        <translation>条目属性 - %1</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Selected:</source>
+        <translation>已选择：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 items (%2 files, %3 folders)</source>
+        <translation>%1 项（%2 个文件，%3 个文件夹）</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Properties - %1 items selected</source>
+        <translation>属性 - 已选择 %1 项</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Format: %1</source>
+        <translation>格式：%1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Size: %1</source>
+        <translation>大小：%1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Contents: %1 files, %2 folders</source>
+        <translation>内容：%1 个文件，%2 个文件夹</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unpacked: %1</source>
+        <translation>解压后：%1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Ratio: %1</source>
+        <translation>压缩比：%1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Modified: %1</source>
+        <translation>修改时间：%1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Capabilities: %1</source>
+        <translation>能力：%1</translation>
     </message>
 </context>
 <context>
@@ -646,14 +902,29 @@ Overwrite it?</source>
 <context>
     <name>ExtractDialog</name>
     <message>
-        <location filename="../src/ui/dialogs/ExtractDialog.cpp" line="+27"/>
+        <location filename="../src/ui/dialogs/ExtractDialog.cpp" line="+30"/>
         <source>Extract Archive</source>
         <translation>解压压缩包</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Destination:</source>
-        <translation>目标位置：</translation>
+        <location line="+14"/>
+        <source>Into a folder named &quot;%1&quot; (recommended)</source>
+        <translation>解压到同名目录“%1”（推荐）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Directly into the selected directory</source>
+        <translation>直接解压到所选目录</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Extract method:</source>
+        <translation>解压方式：</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Extract to:</source>
+        <translation>目标目录：</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -661,7 +932,7 @@ Overwrite it?</source>
         <translation>浏览...</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+12"/>
         <source>Preserve directory structure</source>
         <translation>保留目录结构</translation>
     </message>
@@ -711,7 +982,7 @@ Overwrite it?</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+31"/>
         <source>Select Destination</source>
         <translation>选择目标位置</translation>
     </message>
@@ -719,6 +990,11 @@ Overwrite it?</source>
         <location line="+11"/>
         <source>Extract Selected Entries (%1)</source>
         <translation>解压选中条目（%1）</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Final destination: %1</source>
+        <translation>最终目标：%1</translation>
     </message>
 </context>
 <context>
@@ -843,7 +1119,7 @@ Overwrite it?</source>
 <context>
     <name>FileAssociations</name>
     <message>
-        <location filename="../src/utils/FileAssociations.cpp" line="+361"/>
+        <location filename="../src/utils/FileAssociations.cpp" line="+406"/>
         <source>Could not write the association for %1.</source>
         <translation>无法写入 %1 的关联。</translation>
     </message>
@@ -853,67 +1129,15 @@ Overwrite it?</source>
         <translation>无法注册 %1。请安装桌面条目与 xdg-mime 工具。</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+102"/>
         <source>Could not open the Windows default apps page.</source>
         <translation>无法打开 Windows 默认应用设置页。</translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-90"/>
         <location line="+41"/>
         <source>File associations are not supported on this platform.</source>
         <translation>当前平台不支持文件关联。</translation>
-    </message>
-    <message>
-        <source>ZIP archive</source>
-        <translation>ZIP 压缩包</translation>
-    </message>
-    <message>
-        <source>7z archive</source>
-        <translation>7z 压缩包</translation>
-    </message>
-    <message>
-        <source>RAR archive</source>
-        <translation>RAR 压缩包</translation>
-    </message>
-    <message>
-        <source>TAR archive</source>
-        <translation>TAR 压缩包</translation>
-    </message>
-    <message>
-        <source>Gzip file</source>
-        <translation>Gzip 文件</translation>
-    </message>
-    <message>
-        <source>Bzip2 file</source>
-        <translation>Bzip2 文件</translation>
-    </message>
-    <message>
-        <source>Xz file</source>
-        <translation>Xz 文件</translation>
-    </message>
-    <message>
-        <source>Gzip tar archive</source>
-        <translation>Gzip tar 压缩包</translation>
-    </message>
-    <message>
-        <source>Xz tar archive</source>
-        <translation>Xz tar 压缩包</translation>
-    </message>
-    <message>
-        <source>Bzip2 tar archive</source>
-        <translation>Bzip2 tar 压缩包</translation>
-    </message>
-    <message>
-        <source>Zstd file</source>
-        <translation>Zstd 文件</translation>
-    </message>
-    <message>
-        <source>Zstd tar archive</source>
-        <translation>Zstd tar 压缩包</translation>
-    </message>
-    <message>
-        <source>Disc image</source>
-        <translation>光盘镜像</translation>
     </message>
 </context>
 <context>
@@ -962,7 +1186,7 @@ Overwrite it?</source>
 <context>
     <name>FileTypeHelper</name>
     <message>
-        <location filename="../src/ui/icons/FileTypeHelper.cpp" line="+241"/>
+        <location filename="../src/ui/icons/FileTypeHelper.cpp" line="+248"/>
         <source>Folder</source>
         <translation>文件夹</translation>
     </message>
@@ -1062,17 +1286,27 @@ Overwrite it?</source>
         <translation>3D / CAD 文件</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
+        <source>Debian package</source>
+        <translation>Debian 软件包</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>RPM package</source>
+        <translation>RPM 软件包</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Package</source>
         <translation>安装包</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+86"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
@@ -1118,7 +1352,7 @@ Overwrite it?</source>
 <context>
     <name>LibArchiveBackend</name>
     <message>
-        <location filename="../src/backends/libarchive/LibArchiveBackend.cpp" line="+192"/>
+        <location filename="../src/backends/libarchive/LibArchiveBackend.cpp" line="+462"/>
         <source>File not found: %1</source>
         <translation>文件未找到：%1</translation>
     </message>
@@ -1128,7 +1362,7 @@ Overwrite it?</source>
         <translation>文件不可读：%1</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+75"/>
         <source>Wrong password</source>
         <translation>密码错误</translation>
     </message>
@@ -1141,25 +1375,25 @@ Overwrite it?</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+133"/>
-        <location line="+366"/>
+        <location line="+167"/>
+        <location line="+422"/>
         <source>Archive not opened</source>
         <translation>压缩包未打开</translation>
     </message>
     <message>
-        <location line="-492"/>
-        <location line="+177"/>
-        <location line="+322"/>
+        <location line="-582"/>
+        <location line="+211"/>
+        <location line="+378"/>
         <source>Cannot open archive</source>
         <translation>无法打开压缩包</translation>
     </message>
     <message>
-        <location line="-439"/>
+        <location line="-527"/>
         <source>Cannot read archive</source>
         <translation>无法读取压缩包</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+108"/>
         <source>No destination directory selected</source>
         <translation>未选择目标目录</translation>
     </message>
@@ -1169,13 +1403,13 @@ Overwrite it?</source>
         <translation>无法在 %1 中创建临时目录</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+83"/>
         <source>Blocked unsafe path: %1</source>
         <translation>已阻止不安全的路径：%1</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+8"/>
+        <location line="+14"/>
         <source>Cannot create directory: %1</source>
         <translation>无法创建目录：%1</translation>
     </message>
@@ -1195,25 +1429,25 @@ Overwrite it?</source>
         <translation>无法创建符号链接：%1</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+18"/>
         <source>Blocked unsafe hard link: %1</source>
         <translation>已阻止不安全的硬链接：%1</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+103"/>
+        <location line="+110"/>
         <source>Cannot create hard link %1 -&gt; %2</source>
         <translation>无法创建硬链接 %1 -&gt; %2</translation>
     </message>
     <message>
-        <location line="-88"/>
+        <location line="-95"/>
         <location line="+17"/>
         <location line="+8"/>
         <source>Cannot write file: %1</source>
         <translation>无法写入文件：%1</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+47"/>
         <location line="+50"/>
         <source>Extraction failed</source>
         <translation>解压失败</translation>
@@ -1225,13 +1459,13 @@ Overwrite it?</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+77"/>
+        <location line="+99"/>
         <location line="+13"/>
         <source>Operation cancelled</source>
         <translation>操作已取消</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-94"/>
         <source>Blocked unsafe symbolic link during extraction</source>
         <translation>解压过程中已阻止不安全的符号链接</translation>
     </message>
@@ -1241,7 +1475,7 @@ Overwrite it?</source>
         <translation>无法将 %1 个已解压条目移动到 %2。已移动的文件未回滚。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+31"/>
         <source>Extraction completed</source>
         <translation>解压完成</translation>
     </message>
@@ -1275,13 +1509,13 @@ Overwrite it?</source>
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="+64"/>
-        <location line="+370"/>
+        <location filename="../src/ui/MainWindow.cpp" line="+68"/>
+        <location line="+376"/>
         <source>QArchiver</source>
         <translation>QArchiver</translation>
     </message>
     <message>
-        <location line="-270"/>
+        <location line="-275"/>
         <source>Unsafe Symbolic Link</source>
         <translation>不安全的符号链接</translation>
     </message>
@@ -1323,7 +1557,7 @@ Skipping the link prevents it and its contents from being extracted. Aborting re
     </message>
     <message>
         <location filename="../src/ui/MainWindowMenu.cpp" line="+33"/>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="+597"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="+631"/>
         <location line="+79"/>
         <source>Open</source>
         <translation>打开</translation>
@@ -1339,7 +1573,7 @@ Skipping the link prevents it and its contents from being extracted. Aborting re
         <translation>删除选中项</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="+31"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="+46"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
@@ -1349,7 +1583,7 @@ Skipping the link prevents it and its contents from being extracted. Aborting re
         <translation>主工具栏</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+277"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+470"/>
         <location filename="../src/ui/MainWindowMenu.cpp" line="+5"/>
         <source>Preferences</source>
         <translation>偏好设置</translation>
@@ -1365,7 +1599,7 @@ Skipping the link prevents it and its contents from being extracted. Aborting re
         <translation>退出</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="+222"/>
+        <location filename="../src/ui/MainWindow.cpp" line="+227"/>
         <location filename="../src/ui/MainWindowLayout.cpp" line="+53"/>
         <source>No archive open.
 Use the Open button or drag a file here.</source>
@@ -1393,7 +1627,7 @@ Use the Open button or drag a file here.</source>
         <translation>最近文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowExtraction.cpp" line="+126"/>
+        <location filename="../src/ui/MainWindowExtraction.cpp" line="+128"/>
         <source>Overwrite Files</source>
         <translation>覆盖文件</translation>
     </message>
@@ -1408,27 +1642,28 @@ Use the Open button or drag a file here.</source>
         <translation>正在解压...</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>Add Files</source>
         <translation>添加文件</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-104"/>
+        <location filename="../src/ui/MainWindowExtraction.cpp" line="+1"/>
         <source>This archive does not support adding files.</source>
         <translation>此压缩包不支持添加文件。</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location filename="../src/ui/MainWindowExtraction.cpp" line="+13"/>
         <source>Adding Files...</source>
         <translation>正在添加文件...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="-85"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-165"/>
         <source>Open Archive</source>
         <translation>打开压缩包</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="+432"/>
+        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="+448"/>
         <source>Select Files to Compress</source>
         <translation>选择要压缩的文件</translation>
     </message>
@@ -1444,7 +1679,7 @@ Use the Open button or drag a file here.</source>
         <translation>压缩包会解压到以它命名的独立文件夹。之后可在“偏好设置 → 一键解压”中修改此行为。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+28"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+212"/>
         <source>Select Files to Add</source>
         <translation>选择要添加的文件</translation>
     </message>
@@ -1488,7 +1723,7 @@ This cannot be undone.</source>
         <translation>关于 QArchiver</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="+423"/>
+        <location filename="../src/ui/MainWindow.cpp" line="+438"/>
         <source>Extracted to %1</source>
         <translation>已解压到 %1</translation>
     </message>
@@ -1510,7 +1745,7 @@ This cannot be undone.</source>
     </message>
     <message>
         <location filename="../src/ui/MainWindow.cpp" line="-327"/>
-        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="-242"/>
+        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="-257"/>
         <source>QArchiver - %1</source>
         <translation>QArchiver - %1</translation>
     </message>
@@ -1525,7 +1760,7 @@ This cannot be undone.</source>
         <translation>所有文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="-229"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-419"/>
         <source>Download the official 7-Zip command-line tool from https://www.7-zip.org/download.html and place 7z.exe together with the matching 7z.dll in:
 %1
 
@@ -1576,7 +1811,7 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="-58"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="-73"/>
         <source>Back</source>
         <translation>后退</translation>
     </message>
@@ -1596,7 +1831,7 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>压缩</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+38"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+44"/>
         <location filename="../src/ui/MainWindowMenu.cpp" line="+2"/>
         <source>Create a new archive (Ctrl+N)</source>
         <translation>新建压缩包 (Ctrl+N)</translation>
@@ -1622,6 +1857,12 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
     </message>
     <message>
         <location line="+4"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="+26"/>
+        <source>Properties</source>
+        <translation>属性</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>Add</source>
         <translation>添加</translation>
     </message>
@@ -1641,12 +1882,12 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>关闭当前压缩包</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+97"/>
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+33"/>
         <source>Browse Local Files</source>
         <translation>浏览本地文件</translation>
     </message>
@@ -1656,7 +1897,7 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>操作(&amp;A)</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>&amp;Tools</source>
         <translation>工具(&amp;T)</translation>
     </message>
@@ -1671,8 +1912,8 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>帮助(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="-135"/>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="-538"/>
+        <location filename="../src/ui/MainWindow.cpp" line="-150"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="-582"/>
         <location line="+91"/>
         <source>No archive open</source>
         <translation>未打开压缩包</translation>
@@ -1699,7 +1940,7 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>%1 个文件，%2 个文件夹（%3）</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowExtraction.cpp" line="-346"/>
+        <location filename="../src/ui/MainWindowExtraction.cpp" line="-349"/>
         <source>What would you like to select?</source>
         <translation>要选择什么？</translation>
     </message>
@@ -1724,7 +1965,7 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>所有文件 (*)</translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+237"/>
         <source>Close QArchiver after one-click extraction finishes?</source>
         <translation>一键解压完成后关闭小Q解压？</translation>
     </message>
@@ -1755,12 +1996,51 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>一键解压...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+28"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+30"/>
         <source>Testing Archive...</source>
         <translation>正在测试压缩包...</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+52"/>
+        <source>Preparing files for copy...</source>
+        <translation>正在准备复制文件...</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Preparing files for copy... %1%</source>
+        <translation>正在准备复制文件... %1%</translation>
+    </message>
+    <message>
+        <location line="+49"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="-190"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="+542"/>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Copied %1 entr%2 to the clipboard</source>
+        <translation>已复制 %1 个项目到剪贴板</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="+5"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="+5"/>
+        <source>Paste</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>The clipboard does not contain archive entries</source>
+        <translation>剪贴板中没有压缩包条目</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Pasting Files...</source>
+        <translation>正在粘贴文件...</translation>
+    </message>
+    <message>
+        <location line="+68"/>
         <source>The layout can only be switched while no archive operation is running. The previous layout was kept.</source>
         <translation>仅在无压缩包操作进行时才能切换布局，已保留原布局。</translation>
     </message>
@@ -1770,7 +2050,7 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
         <translation>&lt;h3&gt;QArchiver（小Q解压）&lt;/h3&gt;&lt;p&gt;轻量的 Qt 压缩包管理器，支持 Linux 与 Windows。&lt;/p&gt;&lt;p&gt;现代界面参考好压：扁平工具栏、文件夹与详细信息面板、一键解压，并可在偏好设置中切换回经典布局。没有广告，也不捆绑安全扫描器。&lt;/p&gt;&lt;p&gt;支持：tar、tar.gz、tar.xz、tar.bz2、zip、7z、rar、gz、bz2、xz&lt;/p&gt;&lt;p&gt;版本：%1&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="+112"/>
+        <location filename="../src/ui/MainWindow.cpp" line="+127"/>
         <source>Opening %1...</source>
         <translation>正在打开 %1...</translation>
     </message>
@@ -1813,7 +2093,7 @@ QArchiver 使用 7-Zip 作为内置后端无法处理的格式与操作的兜底
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="+254"/>
+        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="+269"/>
         <source>Unsupported Format</source>
         <translation>不支持的格式</translation>
     </message>
@@ -1918,12 +2198,13 @@ Please drop them onto a file manager, the desktop, or another application.</sour
         <translation>目标程序不接受文件拖放。</translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-247"/>
+        <location filename="../src/ui/MainWindowDragOut.cpp" line="-121"/>
         <source>Too many failed password attempts.</source>
         <translation>密码错误次数过多。</translation>
     </message>
     <message>
-        <location line="-28"/>
+        <location filename="../src/ui/MainWindowDragOut.cpp" line="-28"/>
         <source>Preparing files for drag...</source>
         <translation>正在准备拖拽文件…</translation>
     </message>
@@ -1939,7 +2220,7 @@ Please drop them onto a file manager, the desktop, or another application.</sour
         <translation>文件已准备就绪，请再次拖动选中的项目即可复制出去。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="-249"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-192"/>
         <source>System 7-Zip Fallback</source>
         <translation>系统 7-Zip 回退</translation>
     </message>
@@ -1980,7 +2261,7 @@ For a self-contained installation, download the official 7-Zip command-line tool
         <translation>未找到 7-Zip 兜底工具</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="-60"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="+118"/>
         <source>Start Page</source>
         <translation>起始页</translation>
     </message>
@@ -1990,17 +2271,17 @@ For a self-contained installation, download the official 7-Zip command-line tool
         <translation>浏览本地文件...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+38"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+44"/>
         <source>Compress the selected items (Ctrl+N)</source>
         <translation>压缩选中项 (Ctrl+N)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="-57"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="-604"/>
         <source>Local folder · %1</source>
         <translation>本地文件夹 · %1</translation>
     </message>
     <message>
-        <location line="+468"/>
+        <location line="+486"/>
         <source>Add to &quot;%1&quot;</source>
         <translation>添加到 &quot;%1&quot;</translation>
     </message>
@@ -2020,7 +2301,7 @@ For a self-contained installation, download the official 7-Zip command-line tool
         <translation>刷新</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="-295"/>
+        <location filename="../src/ui/MainWindowLocalBrowser.cpp" line="-310"/>
         <source>%1 items</source>
         <translation>%1 个项目</translation>
     </message>
@@ -2030,7 +2311,7 @@ For a self-contained installation, download the official 7-Zip command-line tool
         <translation>正在读取 %1...</translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+154"/>
         <source>Compress to</source>
         <translation>压缩到</translation>
     </message>
@@ -2071,19 +2352,25 @@ For a self-contained installation, download the official 7-Zip command-line tool
     </message>
     <message>
         <location line="+14"/>
-        <location line="+13"/>
+        <location line="+6"/>
+        <location line="+14"/>
         <location line="+9"/>
         <location line="+108"/>
         <source>Create Archive</source>
         <translation>创建压缩包</translation>
     </message>
     <message>
-        <location line="-129"/>
+        <location line="-136"/>
         <source>The requested archive format is not supported.</source>
         <translation>不支持所请求的压缩格式。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+6"/>
+        <source>The %1 format is read-only and cannot be created.</source>
+        <translation>%1 格式为只读，无法创建。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>None of the selected items exist.</source>
         <translation>所选项均不存在。</translation>
     </message>
@@ -2194,7 +2481,7 @@ Overwrite it?</source>
         <translation>降序</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="+34"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="+41"/>
         <source>File Associations...</source>
         <translation>文件关联...</translation>
     </message>
@@ -2250,12 +2537,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>压缩包正在处理其他操作。请等待当前操作结束后重新打开该文件再保存。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="-145"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="-153"/>
         <source>Check for Updates...</source>
         <translation>检查更新...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+192"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+376"/>
         <source>Update Available</source>
         <translation>发现新版本</translation>
     </message>
@@ -2374,6 +2661,57 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
 %1</source>
         <translation>目标目录不可写：
 %1</translation>
+    </message>
+</context>
+<context>
+    <name>PackageBackend</name>
+    <message>
+        <location filename="../src/backends/package/PackageBackend.cpp" line="+73"/>
+        <location line="+53"/>
+        <source>7z tool not found</source>
+        <translation>未找到 7z 工具</translation>
+    </message>
+    <message>
+        <location line="-24"/>
+        <location line="+46"/>
+        <source>Operation cancelled</source>
+        <translation>操作已取消</translation>
+    </message>
+    <message>
+        <location line="-41"/>
+        <location line="+46"/>
+        <source>Failed to start 7z</source>
+        <translation>无法启动 7z</translation>
+    </message>
+    <message>
+        <location line="-41"/>
+        <source>Extraction failed: %1</source>
+        <translation>解压失败：%1</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Failed to stage package view: %1</source>
+        <translation>暂存软件包视图失败：%1</translation>
+    </message>
+    <message>
+        <location line="+135"/>
+        <location line="+52"/>
+        <location line="+16"/>
+        <location line="+16"/>
+        <source>Archive not opened</source>
+        <translation>压缩包未打开</translation>
+    </message>
+    <message>
+        <location line="-138"/>
+        <location line="+62"/>
+        <source>Cannot create a temporary directory</source>
+        <translation>无法创建临时目录</translation>
+    </message>
+    <message>
+        <location line="-102"/>
+        <location line="+120"/>
+        <source>Package payload not found</source>
+        <translation>未找到软件包载荷</translation>
     </message>
 </context>
 <context>
@@ -2928,17 +3266,17 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
     <name>PreviewManager</name>
     <message>
         <location filename="../src/ui/services/PreviewManager.cpp" line="+138"/>
-        <location line="+292"/>
+        <location line="+336"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="-291"/>
+        <location line="-335"/>
         <source>This file is too large to preview (%1).</source>
         <translation>此文件过大，无法预览（%1）。</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+104"/>
         <source>Preparing Continuous Preview...</source>
         <translation>正在准备连续看图...</translation>
     </message>
@@ -2948,7 +3286,7 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>正在准备连续看图...</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+152"/>
         <source>Preparing images... %1 / %2</source>
         <translation>正在准备图片... %1 / %2</translation>
     </message>
@@ -2958,7 +3296,7 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>正在取消...</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+64"/>
         <source>Unable to extract this file for preview.</source>
         <translation>无法解压此文件以供预览。</translation>
     </message>
@@ -3011,14 +3349,24 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/ui/services/PreviewManager.cpp" line="-152"/>
+        <location filename="../src/ui/services/PreviewManager.cpp" line="-188"/>
         <source>Cancelled</source>
         <translation>已取消</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+65"/>
+        <source>Could not open the archive for preview</source>
+        <translation>无法打开压缩包进行预览</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>No backend available for preview</source>
         <translation>没有可用于预览的后端</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The backend reported a failure without details</source>
+        <translation>后端报告失败但未提供详细信息</translation>
     </message>
     <message>
         <location filename="../src/ui/services/DragOutManager.cpp" line="-149"/>
@@ -3041,7 +3389,7 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>浏览...</translation>
     </message>
     <message>
-        <location filename="../src/ui/icons/MessageBoxUtils.h" line="+35"/>
+        <location filename="../src/ui/icons/MessageBoxUtils.h" line="+47"/>
         <source>Open Failed</source>
         <translation>打开失败</translation>
     </message>
@@ -3106,7 +3454,7 @@ The file may be missing, or there may be no associated application, insufficient
 <context>
     <name>SevenZipBackend</name>
     <message>
-        <location filename="../src/backends/sevenzip/SevenZipBackend.cpp" line="+104"/>
+        <location filename="../src/backends/sevenzip/SevenZipBackend.cpp" line="+107"/>
         <source>File not found: %1</source>
         <translation>文件未找到：%1</translation>
     </message>
@@ -3117,65 +3465,65 @@ The file may be missing, or there may be no associated application, insufficient
     </message>
     <message>
         <location line="+14"/>
-        <location line="+91"/>
+        <location line="+123"/>
         <source>Archive not opened</source>
         <translation>压缩包未打开</translation>
     </message>
     <message>
-        <location line="-85"/>
-        <location line="+98"/>
-        <location line="+166"/>
+        <location line="-115"/>
+        <location line="+128"/>
+        <location line="+180"/>
         <location line="+137"/>
-        <location line="+107"/>
+        <location line="+137"/>
         <location line="+71"/>
         <source>7z tool not found</source>
         <translation>未找到 7z 工具</translation>
     </message>
     <message>
-        <location line="-551"/>
-        <location line="+161"/>
-        <location line="+179"/>
-        <location line="+108"/>
+        <location line="-617"/>
+        <location line="+183"/>
+        <location line="+193"/>
+        <location line="+138"/>
         <location line="+83"/>
         <location line="+35"/>
         <source>Operation cancelled</source>
         <translation>操作已取消</translation>
     </message>
     <message>
-        <location line="-562"/>
-        <location line="+162"/>
-        <location line="+178"/>
+        <location line="-628"/>
+        <location line="+184"/>
+        <location line="+192"/>
         <source>Failed to start 7z</source>
         <translation>无法启动 7z</translation>
     </message>
     <message>
-        <location line="-333"/>
-        <location line="+162"/>
-        <location line="+399"/>
+        <location line="-369"/>
+        <location line="+197"/>
+        <location line="+436"/>
         <source>A required archive volume is missing</source>
         <translation>缺少必需的压缩包分卷</translation>
     </message>
     <message>
-        <location line="-540"/>
-        <location line="+154"/>
-        <location line="+397"/>
+        <location line="-608"/>
+        <location line="+185"/>
+        <location line="+434"/>
         <source>Wrong password</source>
         <translation>密码错误</translation>
     </message>
     <message>
-        <location line="-546"/>
+        <location line="-611"/>
         <source>List failed: %1</source>
         <translation>列出内容失败：%1</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <location line="+342"/>
-        <location line="+90"/>
+        <location line="+55"/>
+        <location line="+384"/>
+        <location line="+92"/>
         <source>Blocked unsafe path: %1</source>
         <translation>已阻止不安全的路径：%1</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-446"/>
         <source>Could not prepare the selected files for extraction</source>
         <translation>无法准备要解压的选中文件</translation>
     </message>
@@ -3185,12 +3533,17 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>未解压任何文件</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+67"/>
+        <source>Skipped unsafe link entries during extraction</source>
+        <translation>解压时已跳过不安全的链接条目</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Extraction failed: %1</source>
         <translation>解压失败：%1</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Blocked unsafe symbolic link during extraction</source>
         <translation>解压过程中已阻止不安全的符号链接</translation>
     </message>
@@ -3207,12 +3560,12 @@ The file may be missing, or there may be no associated application, insufficient
     <message>
         <location line="+7"/>
         <location line="+132"/>
-        <location line="+107"/>
+        <location line="+137"/>
         <source>This archive format is read-only</source>
         <translation>此压缩包格式为只读</translation>
     </message>
     <message>
-        <location line="-189"/>
+        <location line="-219"/>
         <source>Could not prepare the source files for compression</source>
         <translation>无法准备要压缩的源文件</translation>
     </message>
@@ -3232,17 +3585,23 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>无法向分卷压缩包添加文件</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+52"/>
+        <source>Cannot create a temporary directory</source>
+        <translation>无法创建临时目录</translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>No source files selected</source>
         <translation>未选择源文件</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-27"/>
+        <location line="+35"/>
         <source>Could not prepare the source files for adding</source>
         <translation>无法准备要添加的源文件</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Add files failed: %1</source>
         <translation>添加文件失败：%1</translation>
     </message>
@@ -3277,17 +3636,18 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>文件已从压缩包删除</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+48"/>
         <source>Archive test failed</source>
         <translation>压缩包测试失败</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-19"/>
+        <location line="+23"/>
         <source>Archive integrity verified</source>
         <translation>压缩包完整性校验通过</translation>
     </message>
     <message>
-        <location line="-293"/>
+        <location line="-329"/>
         <source>Creating %1</source>
         <translation>正在创建 %1</translation>
     </message>
@@ -3318,7 +3678,7 @@ The file may be missing, or there may be no associated application, insufficient
 <context>
     <name>StreamBackend</name>
     <message>
-        <location filename="../src/backends/stream/StreamBackend.cpp" line="+94"/>
+        <location filename="../src/backends/stream/StreamBackend.cpp" line="+95"/>
         <source>File not found: %1</source>
         <translation>文件未找到：%1</translation>
     </message>
@@ -3329,7 +3689,7 @@ The file may be missing, or there may be no associated application, insufficient
     </message>
     <message>
         <location line="+13"/>
-        <location line="+15"/>
+        <location line="+23"/>
         <source>Archive not opened</source>
         <translation>压缩包未打开</translation>
     </message>
@@ -3432,7 +3792,7 @@ The file may be missing, or there may be no associated application, insufficient
 <context>
     <name>TarBackend</name>
     <message>
-        <location filename="../src/backends/tar/TarBackend.cpp" line="+107"/>
+        <location filename="../src/backends/tar/TarBackend.cpp" line="+108"/>
         <source>File does not exist: %1</source>
         <translation>文件不存在：%1</translation>
     </message>
@@ -3443,19 +3803,19 @@ The file may be missing, or there may be no associated application, insufficient
     </message>
     <message>
         <location line="+35"/>
-        <location line="+144"/>
-        <location line="+137"/>
+        <location line="+155"/>
+        <location line="+152"/>
         <location line="+160"/>
         <location line="+40"/>
         <location line="+44"/>
-        <location line="+94"/>
+        <location line="+123"/>
         <location line="+70"/>
         <location line="+53"/>
         <source>Failed to start 7z</source>
         <translation>无法启动 7z</translation>
     </message>
     <message>
-        <location line="-731"/>
+        <location line="-786"/>
         <source>The compressed stream does not contain a tar archive</source>
         <translation>压缩流中不包含 tar 压缩包</translation>
     </message>
@@ -3466,19 +3826,19 @@ The file may be missing, or there may be no associated application, insufficient
     </message>
     <message>
         <location line="+56"/>
-        <location line="+80"/>
+        <location line="+106"/>
         <source>Archive not opened</source>
         <translation>压缩包未打开</translation>
     </message>
     <message>
-        <location line="-64"/>
-        <location line="+36"/>
-        <location line="+61"/>
+        <location line="-82"/>
+        <location line="+39"/>
+        <location line="+76"/>
         <location line="+75"/>
         <location line="+161"/>
         <location line="+42"/>
         <location line="+41"/>
-        <location line="+95"/>
+        <location line="+124"/>
         <location line="+70"/>
         <location line="+31"/>
         <location line="+22"/>
@@ -3486,41 +3846,42 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>操作已取消</translation>
     </message>
     <message>
-        <location line="-644"/>
-        <location line="+85"/>
+        <location line="-697"/>
+        <location line="+109"/>
         <location line="+152"/>
         <location line="+219"/>
-        <location line="+91"/>
+        <location line="+120"/>
         <location line="+65"/>
         <source>7z tool not found</source>
         <translation>未找到 7z 工具</translation>
     </message>
     <message>
-        <location line="-640"/>
-        <location line="+337"/>
+        <location line="-695"/>
+        <location line="+363"/>
+        <location line="+169"/>
         <source>Cannot create a temporary directory</source>
         <translation>无法创建临时目录</translation>
     </message>
     <message>
-        <location line="-291"/>
-        <location line="+98"/>
+        <location line="-475"/>
+        <location line="+113"/>
         <source>Failed to open the compressed tar stream</source>
         <translation>无法打开压缩 tar 流</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-70"/>
         <source>Failed to list archive</source>
         <translation>无法列出压缩包内容</translation>
     </message>
     <message>
-        <location line="+34"/>
-        <location line="+387"/>
-        <location line="+82"/>
+        <location line="+46"/>
+        <location line="+414"/>
+        <location line="+84"/>
         <source>Blocked unsafe path: %1</source>
         <translation>已阻止不安全的路径：%1</translation>
     </message>
     <message>
-        <location line="-424"/>
+        <location line="-453"/>
         <source>Could not prepare the selected files for extraction</source>
         <translation>无法准备要解压的选中文件</translation>
     </message>
@@ -3561,12 +3922,12 @@ The file may be missing, or there may be no associated application, insufficient
     </message>
     <message>
         <location line="+4"/>
-        <location line="+244"/>
+        <location line="+271"/>
         <source>No source files selected</source>
         <translation>未选择源文件</translation>
     </message>
     <message>
-        <location line="-194"/>
+        <location line="-221"/>
         <source>Could not prepare the source files for compression</source>
         <translation>无法准备要压缩的源文件</translation>
     </message>
@@ -3588,12 +3949,13 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>无法向压缩的 tar 压缩包添加文件</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+39"/>
+        <location line="+48"/>
         <source>Could not prepare the source files for adding</source>
         <translation>无法准备要添加的源文件</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>Add files failed: %1</source>
         <translation>添加文件失败：%1</translation>
     </message>

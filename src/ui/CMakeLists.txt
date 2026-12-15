@@ -41,6 +41,8 @@ add_library(qarchiver_ui STATIC
     services/UpdateChecker.h
     services/OneClickExtractController.cpp
     services/OneClickExtractController.h
+    services/ArchiveClipboard.cpp
+    services/ArchiveClipboard.h
 
     # Theming and icon helpers.
     # 主题与图标辅助代码。
@@ -71,6 +73,8 @@ add_library(qarchiver_ui STATIC
     dialogs/BenchmarkDialog.h
     dialogs/FileAssociationDialog.cpp
     dialogs/FileAssociationDialog.h
+    dialogs/ArchivePropertiesDialog.cpp
+    dialogs/ArchivePropertiesDialog.h
 
     # Reusable custom widgets.
     # 可复用自定义控件。
