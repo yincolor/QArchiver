@@ -999,7 +999,13 @@ void TestPreferences::extractDialogDestinationPreview()
     QLabel *preview = dialog.findChild<QLabel *>(
         QStringLiteral("ExtractDestinationPreview"));
     QVERIFY(preview);
-    QVERIFY(preview->text().contains(temp.filePath(QStringLiteral("notes"))));
+    // The preview is user-facing and uses native separators; normalize the
+    // expected paths so the test passes on Windows as well as POSIX.
+    // 预览面向用户并显示平台路径分隔符；统一转换期望路径以兼容 Windows/POSIX。
+    const QString expectedFolder = QDir::toNativeSeparators(
+        temp.filePath(QStringLiteral("notes")));
+    QVERIFY2(preview->text().contains(expectedFolder),
+             qPrintable(preview->text()));
 
     QComboBox *mode = dialog.findChild<QComboBox *>();
     QVERIFY(mode);
@@ -1007,7 +1013,9 @@ void TestPreferences::extractDialogDestinationPreview()
     mode->setCurrentIndex(1);
     options = dialog.options();
     QCOMPARE(options.destDir, temp.path());
-    QVERIFY(preview->text().contains(temp.path()));
+    const QString expectedDirect = QDir::toNativeSeparators(temp.path());
+    QVERIFY2(preview->text().contains(expectedDirect),
+             qPrintable(preview->text()));
 }
 
 // Search mode lists matching candidates from the whole archive in list/grid
