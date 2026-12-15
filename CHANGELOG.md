@@ -5,6 +5,10 @@ All notable changes to QArchiver (小Q解压) are documented here.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-15
+
+作者：shenmo <shenmo@spark-app.store>
+
 ### Added / 新增
 
 - 新增只读格式 `.cpio`、`.cab`、`.ar`、`.lzh` / `.lha`：libarchive 优先，
@@ -419,5 +423,6 @@ All notable changes to QArchiver (小Q解压) are documented here.
 [2.4.0-2]: https://github.com/shenmo7192/QArchiver/releases/tag/2.4.0-2
 [2.4.0]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.0
 [2.4.1]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.1
+[2.5.0]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.0
 [2.4.3]: https://github.com/yincolor/QArchiver/releases/tag/v2.4.3
 [2.4.2]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.2

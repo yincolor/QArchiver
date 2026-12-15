@@ -1,3 +1,18 @@
+yincolor.qarchiver (2.5.0) unstable; urgency=medium
+
+  * Add read-only cpio, cab, ar and lzh/lha formats, plus deb/rpm package
+    payload views with DEBIAN/ control files for Debian packages.
+  * Add archive properties statistics/dialog, archive-wide recursive search,
+    cross-archive copy/paste and drag-in internal directory targets.
+  * Add modeless extraction/test progress and headless --list, --extract,
+    --extract-to, --test, --add and --password CLI operations.
+  * Improve the Extract dialog with destination modes/preview and modern
+    details pane with structured left-aligned fields and archive summary.
+  * Fix missing hidden dot files/directories during extraction and update
+    file associations, documentation and Chinese/English translations.
+
+ -- shenmo <shenmo@spark-app.store>  Tue, 15 Dec 2026 14:38:00 +0800
+
 yincolor.qarchiver (2.4.3) unstable; urgency=medium
 
   * Read ISO9660/UDF disc images, falling back to the bundled 7-Zip helper
