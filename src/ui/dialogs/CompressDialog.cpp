@@ -24,6 +24,7 @@
 #include "backends/rar/RarBackend.h"
 #include "core/AppSettings.h"
 #include "ui/icons/IconUtils.h"
+#include "ui/widgets/CompressionLevelCombo.h"
 
 CompressDialog::CompressDialog(const QStringList &sourceFiles, QWidget *parent)
     : QDialog(parent)
@@ -51,6 +52,7 @@ CompressDialog::CompressDialog(const QStringList &sourceFiles, QWidget *parent)
 
     // Format
     m_formatCombo = new QComboBox(this);
+    m_formatCombo->setObjectName(QStringLiteral("CompressFormatCombo"));
     m_formatCombo->addItem(tr("7z (.7z)"), static_cast<int>(ArchiveFormat::SevenZip));
     m_formatCombo->addItem(tr("Zip (.zip)"), static_cast<int>(ArchiveFormat::Zip));
     // RAR creation needs the system rar command; hide it when unavailable.
@@ -62,17 +64,23 @@ CompressDialog::CompressDialog(const QStringList &sourceFiles, QWidget *parent)
     m_formatCombo->addItem(tr("Gzip tar (.tar.gz)"), static_cast<int>(ArchiveFormat::TarGz));
     m_formatCombo->addItem(tr("Xz tar (.tar.xz)"), static_cast<int>(ArchiveFormat::TarXz));
     m_formatCombo->addItem(tr("Bzip2 tar (.tar.bz2)"), static_cast<int>(ArchiveFormat::TarBz2));
+    m_formatCombo->addItem(tr("Zstd tar (.tar.zst)"), static_cast<int>(ArchiveFormat::TarZst));
     m_formatCombo->addItem(tr("Gzip stream (.gz)"), static_cast<int>(ArchiveFormat::Gzip));
     m_formatCombo->addItem(tr("Bzip2 stream (.bz2)"), static_cast<int>(ArchiveFormat::Bzip2));
     m_formatCombo->addItem(tr("Xz stream (.xz)"), static_cast<int>(ArchiveFormat::Xz));
+    m_formatCombo->addItem(tr("Zstd stream (.zst)"), static_cast<int>(ArchiveFormat::Zstd));
     const int formatIndex = m_formatCombo->findData(
         static_cast<int>(AppSettings::instance().defaultCompressFormat()));
     m_formatCombo->setCurrentIndex(formatIndex >= 0 ? formatIndex : 0);
 
     // Compression level
-    m_levelSpin = new QSpinBox(this);
-    m_levelSpin->setRange(0, 9);
-    m_levelSpin->setValue(AppSettings::instance().defaultCompressionLevel());
+    m_levelCombo = new CompressionLevelCombo(this);
+    m_levelCombo->setObjectName(QStringLiteral("CompressLevelCombo"));
+    m_levelCombo->setLevel(AppSettings::instance().defaultCompressionLevel());
+    m_levelCombo->setFormat(selectedFormat());
+    m_levelHint = new QLabel(this);
+    m_levelHint->setWordWrap(true);
+    m_levelHint->setObjectName(QStringLiteral("WelcomeSubtitle"));
 
     // Password
     m_passwordEdit = new QLineEdit(this);
@@ -101,7 +109,8 @@ CompressDialog::CompressDialog(const QStringList &sourceFiles, QWidget *parent)
     form->setHorizontalSpacing(10);
     form->setVerticalSpacing(8);
     form->addRow(tr("&Format:"), m_formatCombo);
-    form->addRow(tr("Compression &level:"), m_levelSpin);
+    form->addRow(tr("Compression &level:"), m_levelCombo);
+    form->addRow(QString(), m_levelHint);
     form->addRow(tr("&Password:"), m_passwordEdit);
     form->addRow(QString(), m_encryptHeadersCheck);
 
@@ -216,35 +225,24 @@ void CompressDialog::updateOptionAvailability()
     }
 
     const bool pureStream = fmt == ArchiveFormat::Gzip
-        || fmt == ArchiveFormat::Bzip2 || fmt == ArchiveFormat::Xz;
+        || fmt == ArchiveFormat::Bzip2 || fmt == ArchiveFormat::Xz
+        || fmt == ArchiveFormat::Zstd;
     m_followSymlinksCheck->setEnabled(!pureStream);
     m_storeFullPathCheck->setEnabled(!pureStream);
     m_excludeEdit->setEnabled(!pureStream);
     m_formatCombo->setToolTip(
         pureStream
-            ? tr("A .gz / .bz2 / .xz stream can contain exactly one regular file.")
+            ? tr("A .gz / .bz2 / .xz / .zst stream can contain exactly one regular file.")
             : QString());
 
-    switch (fmt) {
-    case ArchiveFormat::Tar:
-        m_levelSpin->setEnabled(false);
-        break;
-    case ArchiveFormat::TarGz:
-    case ArchiveFormat::TarBz2:
-    case ArchiveFormat::Gzip:
-    case ArchiveFormat::Bzip2:
-    case ArchiveFormat::Xz:
-        m_levelSpin->setEnabled(true);
-        m_levelSpin->setRange(1, 9);
-        if (m_levelSpin->value() == 0) {
-            m_levelSpin->setValue(6);
-        }
-        break;
-    default:
-        m_levelSpin->setEnabled(true);
-        m_levelSpin->setRange(0, 9);
-        break;
-    }
+    m_levelCombo->setFormat(fmt);
+    const bool levelSupported = m_levelCombo->isLevelSupported();
+    m_levelHint->setText(
+        levelSupported
+            ? QString()
+            : tr("Tar only packages files without compression; no "
+                 "compression level applies."));
+    m_levelHint->setVisible(!levelSupported);
 }
 
 ArchiveFormat CompressDialog::selectedFormat() const
@@ -259,7 +257,9 @@ CompressOptions CompressDialog::options() const
     opts.sourceFiles = m_sourceFiles;
 
     const ArchiveFormat fmt = selectedFormat();
-    opts.compressionLevel = m_levelSpin->isEnabled() ? m_levelSpin->value() : 0;
+    opts.compressionLevel = m_levelCombo->isLevelSupported()
+        ? m_levelCombo->level()
+        : 0;
 
     if (m_passwordEdit->isEnabled()) {
         opts.password = m_passwordEdit->text();
@@ -308,15 +308,16 @@ void CompressDialog::accept()
 
     const ArchiveFormat format = selectedFormat();
     const bool pureStream = format == ArchiveFormat::Gzip
-        || format == ArchiveFormat::Bzip2 || format == ArchiveFormat::Xz;
+        || format == ArchiveFormat::Bzip2 || format == ArchiveFormat::Xz
+        || format == ArchiveFormat::Zstd;
     if (pureStream
         && (m_sourceFiles.size() != 1
             || QFileInfo(m_sourceFiles.first()).isDir())) {
         QMessageBox::warning(
             this, tr("Create Archive"),
-            tr("A .gz / .bz2 / .xz stream can contain exactly one regular "
-               "file. Select a single file, or choose .tar.gz / .tar.bz2 / "
-               ".tar.xz to compress multiple files."));
+            tr("A .gz / .bz2 / .xz / .zst stream can contain exactly one "
+               "regular file. Select a single file, or choose .tar.gz / "
+               ".tar.bz2 / .tar.xz / .tar.zst to compress multiple files."));
         return;
     }
 

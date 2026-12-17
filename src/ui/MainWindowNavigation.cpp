@@ -754,6 +754,13 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
                                && !selected.isEmpty() && !busy);
     connect(deleteSelected, &QAction::triggered, this, &MainWindow::onDeleteSelected);
 
+    QAction *renameSelected = menu.addAction(tr("Rename..."));
+    renameSelected->setShortcut(QKeySequence(Qt::Key_F2));
+    renameSelected->setEnabled(backend
+                               && ArchiveManager::instance().canModifyCurrentArchive()
+                               && singleSelected && !busy);
+    connect(renameSelected, &QAction::triggered, this, &MainWindow::onRenameEntry);
+
     menu.addSeparator();
 
     QAction *testArchive = menu.addAction(

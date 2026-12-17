@@ -3,7 +3,29 @@
 All notable changes to QArchiver (小Q解压) are documented here.
 格式参考 Keep a Changelog；版本号遵循 Semantic Versioning。
 
-## [Unreleased]
+## [2.5.1] - 2026-12-17
+
+作者：shenmo <shenmo@spark-app.store>
+
+### Added / 新增
+
+- 单条目原位重命名：支持 zip/7z 与未压缩 tar，界面操作位于右键菜单、Actions
+  菜单与 F2；后端使用 7-Zip `rn`，拒绝旧编码名称、分卷、路径穿越与跨目录移动。
+- 内置 zstd 1.5.7 静态源码（`third_party/zstd/`，BSD-3-Clause）：在压缩对话框
+  新增 `.tar.zst` 与 `.zst` 创建选项，按方案 A 将预设级别映射为 zstd
+  1/3/6/12/19；`.zst` 与 `.tar.zst` 的压缩、解压、列表大小和完整性校验均由
+  内置 zstd 库在进程内完成，不再依赖系统 libarchive / 7-Zip 的 zstd 实现。
+  右键“压缩到”菜单保持不变。
+- 压缩级别改为具名预设下拉框，按格式动态限制可选级别；偏好设置标签更新为
+  “新建压缩包的默认压缩级别”，旧数值自动归一化到最近预设。
+
+### Changed / 变更
+
+- 修改已有压缩包（添加、删除、重命名）不再套用默认压缩级别：已有 Store/Copy
+  模式保持不变，其他压缩包沿用原格式默认设置。
+- 压缩与重写流程先写入临时文件，失败/取消时自动清理残留；重写已有压缩包前
+  检查额外临时空间，并依靠 7-Zip 临时文件 + 原子替换降低损坏风险。
+- 同步更新中英文翻译、README、设计文档、Debian 版权与 Windows 打包版本信息。
 
 ## [2.5.0] - 2026-12-15
 
@@ -423,6 +445,7 @@ All notable changes to QArchiver (小Q解压) are documented here.
 [2.4.0-2]: https://github.com/shenmo7192/QArchiver/releases/tag/2.4.0-2
 [2.4.0]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.0
 [2.4.1]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.1
+[2.5.1]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.1
 [2.5.0]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.0
 [2.4.3]: https://github.com/yincolor/QArchiver/releases/tag/v2.4.3
 [2.4.2]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.2

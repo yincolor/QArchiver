@@ -49,6 +49,8 @@ public:
     void addFiles(const AddFilesOptions &options);
     // Delete files from current archive / 从当前压缩包删除文件
     void deleteFiles(const DeleteFilesOptions &options);
+    // Rename one entry in the current archive / 重命名当前压缩包中的单个条目
+    void renameEntry(const RenameEntryOptions &options);
     // Test current archive / 测试当前压缩包完整性
     void testArchive(const TestOptions &options = {});
     // Close current archive / 关闭当前压缩包
@@ -205,9 +207,10 @@ private:
         // 测量当前打开/列表/解压/压缩操作的耗时，用于写入 app.log 的计时信息。
         QElapsedTimer timer;
         std::variant<std::monostate, ListOptions, ExtractOptions, TestOptions,
-                     AddFilesOptions, DeleteFilesOptions> pending;
+                     AddFilesOptions, DeleteFilesOptions, RenameEntryOptions> pending;
         ExtractOptions preTestOptions;
-        std::variant<std::monostate, AddFilesOptions, DeleteFilesOptions>
+        std::variant<std::monostate, AddFilesOptions, DeleteFilesOptions,
+                     RenameEntryOptions>
             writeAfterReopen;
     } m_operation;
 

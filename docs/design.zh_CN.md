@@ -1,10 +1,10 @@
 # QArchiver（小Q解压）设计文档
 
-> 适用版本：2.5.0
+> 适用版本：2.5.1
 > 文档位置：`docs/design.zh_CN.md`
 > 技术栈：C++20 + Qt 6.4+ Widgets
 > 平台：Linux / Windows
-> 外部工具：内置 7-Zip（Linux `7zzs` / Windows x64/ARM64 `7z.exe + 7z.dll`，负责 7z/zip/tar 等读写、纯流解压、RAR/zstd 读取；zstd 仅只读）；系统 `rar` 可选，用于创建 RAR/RAR 分卷
+> 外部工具：内置 7-Zip（Linux `7zzs` / Windows x64/ARM64 `7z.exe + 7z.dll`，负责 7z/zip/tar 等读写、纯流解压、RAR 读取）；内置 zstd 1.5.7 静态源码（负责 `.zst` / `.tar.zst` 的 zstd 流读写与校验）；系统 `rar` 可选，用于创建 RAR/RAR 分卷
 
 ## 1. 项目概述
 
@@ -38,9 +38,11 @@ QArchiver 是一个基于 Qt 6 的压缩/解压工具，核心思路是：
   原生 ARM64 的 7-Zip。
 - 打开、浏览、预览压缩包。
 - 解压全部或选中条目。
-- 创建 zip、7z、tar、tar.gz、tar.xz、tar.bz2 以及单文件 gz/bz2/xz 压缩流；
-  系统安装 `rar` 时可创建 RAR 及 RAR 分卷。
-- 读取 tar.zst / tzst / 单文件 zst（libarchive 支持 zstd 时进程内读取，否则内置 7-Zip；创建 zstd 暂不支持）。
+- 创建 zip、7z、tar、tar.gz、tar.xz、tar.bz2、tar.zst 以及单文件
+  gz/bz2/xz/zst 压缩流；系统安装 `rar` 时可创建 RAR 及 RAR 分卷。
+- 创建/读取 tar.zst / tzst / 单文件 zst：zstd 流层完全由内置 zstd 静态库在
+  进程内处理（`.tar.zst` 的 tar 容器仍由 7-Zip 处理），不依赖 libarchive 或
+  7-Zip 的 zstd 能力。
 - 读取 cpio / cab / ar / lzh(lha) 以及 deb/rpm 包（只读；libarchive 优先，内置 7-Zip 回退）。
 - 压缩包属性统计与只读属性对话框（现代布局详情面板在无选中时显示摘要）。
 - 解压对话框提供同名目录/直接解压两种方式与最终路径预览；解压与完整性测试使用非模态进度。
@@ -62,7 +64,7 @@ QArchiver 是一个基于 Qt 6 的压缩/解压工具，核心思路是：
 | 语言/框架 | C++20、Qt 6.4+（设计目标 6.11.2） |
 | Qt 模块 | Core、Gui、Widgets、Concurrent、Svg |
 | 可选模块 | LinguistTools（翻译）、Test（测试） |
-| 库依赖 | libarchive ≥ 3.4（读路径，构建期 `libarchive-dev`，运行期 `libarchive13`）；Qt Svg（运行期 `libqt6svg6` / `Qt6Svg.dll`，用于 SVG 缩略图） |
+| 库依赖 | libarchive ≥ 3.4（读路径，构建期 `libarchive-dev`，运行期 `libarchive13`）；内置 zstd 1.5.7 静态源码（`third_party/zstd/`，随程序编译，无系统依赖）；Qt Svg（运行期 `libqt6svg6` / `Qt6Svg.dll`，用于 SVG 缩略图） |
 | 外部命令 | 内置 7-Zip（`third_party/7zip/`，随程序分发；7z/zip/tar/纯流读写、RAR 读取）；系统 `rar` 可选（创建 RAR/分卷） |
 | Windows 工具链 | 可选：MinGW-w64（Debian 交叉编译）或 MSVC 2022；Qt 6.8 MinGW/MSVC 包（含 `win64_msvc2022_arm64_cross_compiled`） |
 
@@ -343,7 +345,7 @@ MainWindow*        ArchiveManager   ArchiveBackend   ProcessRunner   FormatRegis
 ```text
 Unknown, Tar, TarGz, TarXz, TarBz2,
 Zip, SevenZip, Rar4, Rar5, Gzip, Bzip2, Xz,
-TarZst, Zstd  // 新增只读格式追加在末尾，保持持久化整数值稳定
+TarZst, Zstd  // 追加在末尾，保持持久化整数值稳定
 ```
 
 `ArchiveEntry`：
@@ -403,6 +405,7 @@ extract(ExtractOptions)
 compress(CompressOptions)
 addFiles(AddFilesOptions)
 deleteFiles(DeleteFilesOptions)
+renameEntry(RenameEntryOptions)
 testArchive(TestOptions)
 closeArchive()
 ```
@@ -479,14 +482,14 @@ operationFinished(success, msg)
 | 格式 | 后端 |
 |---|---|
 | Tar / TarGz / TarXz / TarBz2 | `LibArchiveBackend` → 回退 `TarBackend` |
-| TarZst / Zstd | 直接用 `TarBackend` / `StreamBackend`（内置 7-Zip，只读） |
+| TarZst / Zstd | 直接用 `TarBackend` / `StreamBackend`（内置 zstd 处理 zstd 流；不经过 libarchive） |
 | Zip | `LibArchiveBackend` → 回退 `SevenZipBackend`（zip 为它的薄子类） |
 | 7z | `LibArchiveBackend`（仅未加密）→ 回退 `SevenZipBackend` |
 | Rar4 / Rar5 | `RarBackend`（读取用内置 7-Zip；系统有 `rar` 时可创建） |
 | Gzip / Bzip2 / Xz | `LibArchiveBackend` → 回退 `StreamBackend` |
 | 任意分卷（`.001`/`.part1.rar`） | 直接走命令行后端 |
 
-写入（压缩、追加、删除、分卷写）一律使用命令行后端，libarchive 后端不实现写操作。
+写入（压缩、追加、删除、分卷写）由命令行后端完成（`.zst` / `.tar.zst` 的 zstd 流层由内置 zstd 库在进程内处理），libarchive 后端不实现写操作。
 
 ## 6. 格式检测
 
@@ -526,24 +529,26 @@ operationFinished(success, msg)
 
 ### 7.1 Tar 系列
 
-工具：内置 7-Zip（`-ttar` / `-tgzip` / `-tbzip2` / `-txz`；zstd 只读解压）。
+工具：内置 7-Zip（`-ttar` / `-tgzip` / `-tbzip2` / `-txz`；`.tar` 容器读写）
+与内置 zstd 1.5.7 静态库（`.tar.zst` 的 zstd 流压缩/解压/校验）。
 
 未压缩 `.tar` 直接操作；`.tar.gz/.xz/.bz2/.zst` 是单流格式，列表/解压/测试
-分两段：先处理外层压缩流，再对临时 `.tar` 执行 7z 操作。zstd 只读取，
-7-Zip 不能创建 zstd，因此 `.tar.zst` 不提供创建/追加/删除。
+分两段：先处理外层压缩流，再对临时 `.tar` 执行 7z 操作。`.tar.zst` 的外层
+zstd 流完全在进程内由内置 zstd 库处理（不调用 7-Zip/libarchive 的 zstd），
+内层 tar 仍由 7-Zip 处理；`.tar.zst` 支持创建与读取，不支持追加/删除。
 
 | 操作 | 命令要点 |
 |---|---|
-| 列表 | 压缩流先 `7z x -o<temp> ... -- archive` 取出 inner.tar，再 `7z l -slt -sccUTF-8 -- inner.tar` |
+| 列表 | 压缩流先取出 inner.tar（zst 用内置 zstd 解压，其余用 `7z x -o<temp> ... -- archive`），再 `7z l -slt -sccUTF-8 -- inner.tar` |
 | 解压 | 同上取出 inner.tar，再 `7z x -o<temp> -y -spd -sccUTF-8 [-scs... -i@members] -- inner.tar` |
-| 压缩 | 先 `7z a -ttar ... -- <temp>/inner.tar`，再 `7z a -tgzip|-txz|-tbzip2 [-mx=...] -- target inner.tar`（`.tar.zst` 不支持创建） |
+| 压缩 | 先 `7z a -ttar ... -- <temp>/inner.tar`；`.tar.zst` 用内置 zstd 按级别映射压缩，其余 `7z a -tgzip|-txz|-tbzip2 [-mx=...] -- target inner.tar` |
 | 追加 | `7z a -ttar -spd [-spf] [-snl] -scsUTF-8 -i@sources -- archive`（仅未压缩 `.tar`） |
 | 删除 | `7z d -ttar -spd -scsUTF-8 -i@members -- archive`（仅未压缩 `.tar`） |
 | 测试 | 压缩流先取出 inner.tar，再 `7z t -sccUTF-8 -- inner.tar` |
 
 选项映射：
 
-- 压缩级别：`-mx=1..9`（普通 `.tar` 忽略；tar.gz/tar.bz2 范围 1–9）。
+- 压缩级别：`-mx=1..9`（普通 `.tar` 忽略；tar.gz/tar.bz2/tar.xz 范围 1–9）；`.tar.zst` 按方案 A 映射为 zstd 1/3/6/12/19。
 - `followSymlinks` → 7-Zip 默认跟随；关闭时加 `-snl` 按链接存储。
 - `storeFullPath` → `-spf` 并传绝对路径；否则取源文件公共父目录，用相对路径 + 工作目录。
 - `excludePatterns` → `-x!pattern`；有排除模式时不加 `-spd`，避免 `-spd` 同时禁用排除通配符。
@@ -631,18 +636,20 @@ Rar4/Rar5，列表/解压/测试复用 7z 后端。
 
 ### 7.4 纯压缩流
 
-工具：`7z`；读取支持 `.gz/.bz2/.xz/.zst`，单文件创建支持 `.gz/.bz2/.xz`。
+工具：内置 7-Zip 处理 `.gz/.bz2/.xz`；内置 zstd 1.5.7 静态库完整处理
+`.zst`（读取、创建、校验）。`StreamBackend` 在 `.zst` 路径上不会调用
+7-Zip 或 libarchive。
 
-适用：`.gz`、`.bz2`、`.xz`、`.zst`。其中 `.zst` 当前只支持读取。
+适用：`.gz`、`.bz2`、`.xz`、`.zst`，均支持读取和单文件创建。
 
 | 操作 | 命令要点 |
 |---|---|
-| 列表 | `7z l -slt -sccUTF-8 -- archive`，用于获取解压后大小 |
-| 解压 | `7z x -o<temp> -y -sccUTF-8 -- archive` |
-| 测试 | `7z t -sccUTF-8 -- archive` |
-| 压缩 | `7z a -tgzip|-tbzip2|-txz -mx=N -y -sccUTF-8 -- archive file`（仅一个普通文件） |
+| 列表 | gz/bz2/xz 用 `7z l -slt -sccUTF-8 -- archive`；zst 直接读取 zstd 帧头原始大小 |
+| 解压 | gz/bz2/xz 用 `7z x -o<temp> -y -sccUTF-8 -- archive`；zst 用内置 zstd 流式解压到临时文件 |
+| 测试 | gz/bz2/xz 用 `7z t -sccUTF-8 -- archive`；zst 用内置 zstd 流式校验（可取消） |
+| 压缩 | gz/bz2/xz 用 `7z a -tgzip|-tbzip2|-txz -mx=N -y -sccUTF-8 -- archive file`；zst 用内置 zstd 流式压缩并写临时文件后原子替换（仅一个普通文件） |
 
-条目名由压缩包文件名去掉 `.gz/.bz2/.xz/.zst` 后缀得到。解压后把临时目录中的单个文件移动到目标目录，并应用覆盖策略。zstd 纯流使用内置 7-Zip 读取，暂不支持创建。
+条目名由压缩包文件名去掉 `.gz/.bz2/.xz/.zst` 后缀得到。解压后把临时目录中的单个文件移动到目标目录，并应用覆盖策略。zstd 预设级别按方案 A 映射为 1/3/6/7/9→1/3/6/12/19；写入帧头 Pledged Source Size 便于列表显示原始大小。
 
 ### 7.5 libarchive 读后端与命令行回退
 
@@ -655,7 +662,7 @@ Rar4/Rar5，列表/解压/测试复用 7z 后端。
 | zip（明文 / ZipCrypto / AES-128 / AES-256） | ✓ | 密码走 `archive_read_add_passphrase` |
 | 7z（未加密，含 PPMd） | ✓ | 加密 7z 不支持，必须回退命令行 |
 | tar / tar.gz / tar.bz2 / tar.xz | ✓ | 替代 `TarBackend`（7-Zip 子进程） |
-| tar.zst / zst | — | 固定走内置 7-Zip（`TarBackend` / `StreamBackend`，只读） |
+| tar.zst / zst | — | 固定走内置 zstd（`TarBackend` / `StreamBackend`，不经过 libarchive 或 7-Zip 的 zstd） |
 | gz / bz2 / xz 纯流 | ✓ | 用 raw 格式读，条目名由文件名推断 |
 | iso（ISO9660 + Rock Ridge / Joliet） | ✓ | 光盘镜像读取见 7.6 |
 | iso（UDF） | ✗ | libarchive 没有 UDF 支持，打开失败后自动回退内置 7-Zip |
@@ -695,12 +702,12 @@ Rar4/Rar5，列表/解压/测试复用 7z 后端。
 |---|---|---|---|---|---|
 | tar | ✓ | ✓ | 仅未压缩 tar | ✗ | ✗ |
 | tar.gz / tar.xz / tar.bz2 | ✓ | ✓ | ✗ | ✗ | ✗ |
-| tar.zst / tzst | ✓ | ✗ | ✗ | ✗ | ✗ |
+| tar.zst / tzst | ✓ | ✓ | ✗ | ✗ | ✗ |
 | zip | ✓ | ✓ | ✓（非分卷） | ✓ | ✓ |
 | 7z | ✓ | ✓ | ✓（非分卷） | ✓ | ✓ |
 | rar | ✓ | ✓（系统有 `rar` 时） | ✗ | ✓ | ✓ |
 | gz / bz2 / xz | ✓ | ✗ | ✗ | ✗ | ✗ |
-| zst | ✓ | ✗ | ✗ | ✗ | ✗ |
+| zst | ✓ | ✓ | ✗ | ✗ | ✗ |
 | iso（ISO9660 / UDF） | ✓ | ✗ | ✗ | ✗ | ✗ |
 
 ## 8. 关键流程
@@ -761,10 +768,20 @@ UI 选择文件
    - 失败时删除临时产物，保留原目标。
 3. 分卷文件按目标 basename 匹配并一起替换。
 
-### 8.4 追加 / 删除 / 测试
+### 8.4 追加 / 删除 / 重命名 / 测试
 
 - 先检查 `supportsAppend()` 或 `canModifyCurrentArchive()`。
-- 仅 zip/7z（非分卷）和未压缩 tar 支持追加/删除。
+- 仅 zip/7z（非分卷）和未压缩 tar 支持追加/删除/单个条目原位重命名；
+  RAR、压缩 tar、纯压缩流、分卷压缩包和只读格式不可修改。
+- 修改已有压缩包不套用偏好设置里的“新建压缩包默认压缩级别”：
+  `AddFilesOptions::compressionLevel` 默认 `-1`。若原包所有文件条目均为仅存储
+  （7-Zip `Method = Store/Copy`），添加或编辑写回沿用 `-mx=0`；无法判断原压缩
+  强度时不传 `-mx`，使用 7-Zip/格式默认参数。删除和重命名不传 `-mx`。
+- 修改安全策略不做整包复制备份：修改前做目标分区可用空间检查（尽力而为）；
+  依赖 7-Zip 自身的 `<archive>.tmp` 临时文件+同目录原子替换，原包在成功前保持
+  不变；失败/取消时清理本次操作产生的 `.tmp`（操作前已存在的同名文件不动）。
+- 重命名仅支持单个条目原位改名（同目录内），拒绝 `..`、路径分隔符和同名冲突；
+  旧代码页文件名编码的压缩包暂不支持重命名，并给出明确提示。
 - 当前是只读 libarchive 后端且格式支持写回退时，`ArchiveManager` 通过
   `ArchiveBackendFactory::create()` 重新打开同一归档（`m_forceCliForOpen`），在
   `archiveOpened` 后直接派发原写操作；成功后 UI 重新 `listContents`。
@@ -878,7 +895,8 @@ GUI 不会被阻塞；进度对话框保持到操作真正结束。
 外部程序保存 → 轮询发现 size/mtime 变化
         → 稳定延迟（默认 1.5 s，两轮一致）后询问“保存到压缩包 / 不保存”
         → 保存：AddFilesOptions{sourceRoot=缓存根, sourceFiles={条目路径}, nameEncoding}
-                → ArchiveManager::addFiles()（7z a 就地替换同名成员）
+                → ArchiveManager::addFiles()（7z a 就地替换同名成员；
+                   compressionLevel=-1，沿用原包仅存储设置或使用格式默认值）
                 → 写回成功后重新列出内容并刷新基线
 ```
 
@@ -992,7 +1010,7 @@ GUI 不会被阻塞；进度对话框保持到操作真正结束。
   宽度不足时中间层级收进“...”按钮的菜单，继续缩小时先省略首级、最后省略末级；
   层级之间显示跟随主题的箭头分隔符。路径框右侧保留空白区，单击切换为只读单行
   完整路径（自动全选，可复制），`Esc`/回车/失焦后恢复面包屑。
-- 右键菜单：解压选中、添加文件、删除选中、测试、排序方式（本地浏览时还提供
+- 右键菜单：解压选中、添加文件、删除选中、重命名条目、测试、排序方式（本地浏览时还提供
   打开、添加到同名 ZIP、压缩到 7z/ZIP/tar 等、打开所在文件夹与刷新）。
 - 拖入文件：打开压缩包，或向当前可写归档追加文件。
 - 拖出条目：把选中条目预解压到缓存 staging（`~/.cache/QArchiver/drag/<pid>/<uuid>/`），再用标准 `text/uri-list` 拖拽交给目标程序；落地位置与同名冲突由文件管理器处理。准备在按下鼠标的手势内完成，因此**不用弹窗**（弹窗会打断拖拽手势），只用忙碌光标 + 状态栏进度，Esc 可取消；准备结果会被缓存，选中项已准备好时再次拖动可立即起拖。若准备完成时鼠标已松开，状态栏提示“再次拖动即可”。staging 保留到应用退出。拖回 QArchiver 自身会被拒绝并提示。
@@ -1044,10 +1062,10 @@ Name, Size, Packed, Modified, Encrypted
 | 对话框 | 主要内容 |
 |---|---|
 | `ExtractDialog` | 目标目录、保留目录结构、解压前测试、完成后打开、覆盖策略 |
-| `CompressDialog` | 格式、级别、密码、加密文件名、分卷、排除模式、符号链接、固实压缩、完整路径 |
+| `CompressDialog` | 格式、级别（按格式预设）、密码、加密文件名、分卷、排除模式、符号链接、固实压缩、完整路径 |
 | `PasswordDialog` | 密码输入、本次会话记住 |
 | `ProgressDialog` | 进度、当前文件、输出日志、取消；连续看图准备时复用为模态对话框（隐藏输出区、默认不确定进度） |
-| `PreferencesDialog` | 四个标签页：常规（格式/级别/覆盖策略/行为/libarchive）、解压（一键解压目标/完成后关闭/预览阈值）、界面（布局、主题、内容视图、工具栏样式、最近文件、背景图片）、工具（7-Zip 性能测试入口与辅助程序路径） |
+| `PreferencesDialog` | 四个标签页：常规（格式/级别预设/覆盖策略/行为/libarchive）、解压（一键解压目标/完成后关闭/预览阈值）、界面（布局、主题、内容视图、工具栏样式、最近文件、背景图片）、工具（7-Zip 性能测试入口与辅助程序路径） |
 | `BenchmarkDialog` | 线程数、实时输出、开始/停止/复制/关闭、耗时与结果摘要 |
 
 压缩选项联动：
@@ -1055,9 +1073,10 @@ Name, Size, Packed, Modified, Encrypted
 - 密码、分卷：zip/7z，或系统已安装 `rar` 时的 RAR 可用。
 - 加密文件名：7z/RAR 且已输入密码时可用。
 - 固实压缩：7z 或系统已安装 `rar` 时的 RAR 可用。
-- 压缩级别：普通 `.tar` 禁用；tar.gz/tar.bz2/gz/bz2/xz 范围 1–9。
-- 纯压缩流（`.gz/.bz2/.xz`）只允许一个普通文件，`StreamBackend::compress()`
-  调用 `7z a -tgzip|-tbzip2|-txz` 创建；`.zst` 只读，不显示创建入口。
+- 压缩级别：以具名预设下拉框呈现（仅存储 0、最快 1、较快 3、标准 6、较高压缩 7、极限压缩 9），不再让用户直接输入数字。Zip/7z/RAR 提供 6 档；tar.gz/tar.bz2/tar.xz 与 gz/bz2/xz 流只提供 1–9 五档（无“仅存储”）；普通 `.tar` 没有压缩级别，控件置灰并显示提示。偏好设置中的预设随默认格式即时更新，压缩对话框随所选格式即时更新。旧配置中的 0–9 数值按最近预设归一化（2→1、4→3、5→6、8→7）。
+- 纯压缩流（`.gz/.bz2/.xz/.zst`）只允许一个普通文件，`StreamBackend::compress()`
+  对 gz/bz2/xz 调用 `7z a -tgzip|-tbzip2|-txz`，对 `.zst` 使用内置 zstd 库；
+  `.tar.zst` 与 `.zst` 可在压缩对话框创建（右键“压缩到”菜单保持不变）。
   创建对话框负责校验并禁用加密/分卷/排除等不适用选项。
 - 其余格式按能力禁用不适用选项。
 
@@ -1191,7 +1210,7 @@ Name, Size, Packed, Modified, Encrypted
 | Key | 含义 |
 |---|---|
 | `compress/defaultFormat` | 默认压缩格式 |
-| `compress/defaultLevel` | 默认压缩级别 |
+| `compress/defaultLevel` | 新建压缩包默认压缩级别（整数 0–9，界面以预设档位呈现；不用于修改已有压缩包） |
 | `compress/followSymlinks` | 默认跟随符号链接 |
 | `extract/overwritePolicy` | 默认覆盖策略 |
 | `extract/preservePaths` | 默认保留目录结构 |
@@ -1314,7 +1333,7 @@ resources/
 | `tst_oneclick` | 一键解压目标命名（复合后缀、分卷首卷）、已有目录避让、自定义根目录创建与可写性、完成/打开目标选项、pending/active 状态切换 |
 | `tst_toolchain` | 7-Zip `--help` 校验、系统 PATH 回退、RAR Codecs 解析、`QARCHIVER_7Z_PATH` 覆盖 |
 | `tst_background` | 背景图片九种对齐的字符串往返、尺寸缩放规则、目标矩形、透明度绘制、路径+mtime+大小缓存（offscreen 平台运行） |
-| `tst_backends` | tar/tar.gz/tar.xz/tar.bz2/tar.zst/zip/7z/gzip 往返、纯 gz/bz2/xz 创建往返、tar.zst/zst 读取、tar 追加删除、纯 `.gz` 的 tar 探测、`.` 前缀与非 ASCII 文件名、旧编码 ZIP 的检测与选中解压（`-slt` 编码投票只采 `Path =` 行）、RAR 读取/分卷/创建能力、危险符号链接失败后的临时目录清理 |
+| `tst_backends` | tar/tar.gz/tar.xz/tar.bz2/tar.zst/zip/7z/gzip 往返、纯 gz/bz2/xz 创建往返、内置 zstd 的 tar.zst/zst 创建/读取/校验/损坏检测/级别映射、tar 追加删除、纯 `.gz` 的 tar 探测、`.` 前缀与非 ASCII 文件名、旧编码 ZIP 的检测与选中解压（`-slt` 编码投票只采 `Path =` 行）、RAR 读取/分卷/创建能力、危险符号链接失败后的临时目录清理 |
 | `tst_preview` | 连续看图的后缀筛选、同目录选取、大小写不敏感、跳过符号链接/子目录、准备对话框阈值、批量解压样例 |
 | `tst_manager` | 打开/列表/解压流程、打开失败保留当前包、危险符号链接跳过/中止、覆盖已有目标压缩、RAR 分卷替换、加密 7z 回退命令行、图片同目录连续预览、后端选择开关、只读 libarchive 后端的添加/删除写回退 |
 | `tst_navstate` | 经典布局起始页进入本地浏览、命令行任务未完成时不提前扫描、本地目录异步枚举、只读后端写回重开后的路径框刷新（现代/经典布局） |

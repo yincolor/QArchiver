@@ -53,7 +53,7 @@ Options parse(QCoreApplication &app)
     const QCommandLineOption compressOption(
         QStringLiteral("compress"),
         QStringLiteral("Create an archive from the given files using <format> "
-                       "(zip, 7z, tar, tar.gz, tar.xz, tar.bz2)."),
+                       "(zip, 7z, tar, tar.gz, tar.xz, tar.bz2, tar.zst, zst)."),
         QStringLiteral("format"));
     parser.addOption(compressOption);
 

@@ -316,7 +316,9 @@ bool ExternalEditManager::prepareSave(Job &job, AddFilesOptions *options)
     options->sourceRoot = sourceRoot;
     options->nameEncoding = job.nameEncoding;
     options->password = job.password;
-    options->compressionLevel = AppSettings::instance().defaultCompressionLevel();
+    // Leave compressionLevel at -1 so write-back matches the archive's
+    // existing profile when known, otherwise the format default.
+    // compressionLevel 保持 -1：写回沿用原包压缩特征，无法判断时用格式默认值。
     // A single edited file: never follow symlinks, never store full paths.
     // 单个被编辑的文件：不跟随符号链接，也不保存完整路径。
     options->followSymlinks = false;

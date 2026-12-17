@@ -23,6 +23,7 @@ struct ArchiveEntry {
     QString     linkTarget;          // Symlink target (symbolic link entries)
     bool        isHardLink = false;  // Whether the entry is a hard link
     QString     hardLinkTarget;      // Hard link target (hard link entries)
+    QString     compressionMethod;   // Raw method reported by 7-Zip (e.g. Store/Copy)
 };
 
 Q_DECLARE_METATYPE(ArchiveEntry)

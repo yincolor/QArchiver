@@ -14,6 +14,7 @@ class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class CompressionLevelCombo;
 
 // Preferences dialog (design doc 4.6).
 // 偏好设置对话框（设计文档 4.6）。
@@ -27,11 +28,13 @@ private slots:
 
 private:
     void updateOneClickControls();
+    void updateCompressionLevelControls();
     void updateBackgroundControls();
     void updateLayoutVisibility();
 
     QComboBox *m_defaultFormatCombo = nullptr;
-    QSpinBox *m_defaultLevelSpin = nullptr;
+    CompressionLevelCombo *m_defaultLevelCombo = nullptr;
+    QLabel *m_defaultLevelHint = nullptr;
     QComboBox *m_overwriteCombo = nullptr;
     QCheckBox *m_preservePathsCheck = nullptr;
     QCheckBox *m_openAfterCheck = nullptr;

@@ -23,6 +23,7 @@
 #include <QUuid>
 
 #include "backends/sevenzip/ZipBackend.h"
+#include "common/CompressionLevels.h"
 #include "common/FormatRegistry.h"
 #include "core/ArchiveBackendFactory.h"
 #include "core/AppSettings.h"
@@ -33,8 +34,10 @@
 #include "ui/models/FileListViewDelegate.h"
 #include "ui/models/FileListModel.h"
 #include "ui/services/ThumbnailManager.h"
+#include "ui/dialogs/CompressDialog.h"
 #include "ui/dialogs/PasswordDialog.h"
 #include "ui/dialogs/PreferencesDialog.h"
+#include "ui/widgets/CompressionLevelCombo.h"
 #include "ui/dialogs/BenchmarkDialog.h"
 #include "ui/dialogs/ExtractDialog.h"
 #include "ui/services/UpdateChecker.h"
@@ -55,6 +58,8 @@ private slots:
     void passwordDialogUsesRememberSetting();
     void configurableLimitsAreClamped();
     void settingsBatchWrites();
+    void compressionLevelPresets();
+    void compressionLevelDialogsFollowFormat();
     void localBrowsePathIsDebounced();
     void archiveDialogFilterCoversFormats();
     void recentFilesLimitTrimsImmediately();
@@ -336,6 +341,171 @@ void TestPreferences::settingsBatchWrites()
 
     s.setDefaultCompressionLevel(savedLevel);
     QCOMPARE(s.defaultCompressionLevel(), savedLevel);
+}
+
+// Preset tables match the capabilities of each backend.
+// 预设档位与各后端的能力一致。
+void TestPreferences::compressionLevelPresets()
+{
+    using namespace CompressionLevels;
+    const QList<int> expectedAll{0, 1, 3, 6, 7, 9};
+    const QList<int> expectedCompressed{1, 3, 6, 7, 9};
+
+    QVERIFY(allPresets() == expectedAll);
+    QVERIFY(presetsForFormat(ArchiveFormat::Zip) == expectedAll);
+    QVERIFY(presetsForFormat(ArchiveFormat::SevenZip) == expectedAll);
+    QVERIFY(presetsForFormat(ArchiveFormat::Rar4) == expectedAll);
+    QVERIFY(presetsForFormat(ArchiveFormat::Rar5) == expectedAll);
+    QVERIFY(presetsForFormat(ArchiveFormat::Tar).isEmpty());
+    QVERIFY(!formatSupportsLevel(ArchiveFormat::Tar));
+
+    const QList<ArchiveFormat> compressedFormats{
+        ArchiveFormat::TarGz, ArchiveFormat::TarBz2, ArchiveFormat::TarXz,
+        ArchiveFormat::Gzip, ArchiveFormat::Bzip2, ArchiveFormat::Xz};
+    for (ArchiveFormat fmt : compressedFormats) {
+        QVERIFY(presetsForFormat(fmt) == expectedCompressed);
+        QVERIFY(formatSupportsLevel(fmt));
+    }
+
+    // Legacy numeric values map to the closest preset; ties pick the faster one.
+    // 旧数值映射到最近预设；距离相同时选择较快档位。
+    QCOMPARE(nearestPreset(ArchiveFormat::Zip, 0), 0);
+    QCOMPARE(nearestPreset(ArchiveFormat::Zip, 2), 1);
+    QCOMPARE(nearestPreset(ArchiveFormat::Zip, 4), 3);
+    QCOMPARE(nearestPreset(ArchiveFormat::Zip, 5), 6);
+    QCOMPARE(nearestPreset(ArchiveFormat::Zip, 8), 7);
+    QCOMPARE(nearestPreset(ArchiveFormat::Zip, 9), 9);
+    QCOMPARE(nearestPreset(ArchiveFormat::TarGz, 0), 1);
+}
+
+// Both dialogs expose presets per format and disable the control for plain tar.
+// 两个对话框都按格式提供预设；普通 tar 时置灰并显示提示。
+void TestPreferences::compressionLevelDialogsFollowFormat()
+{
+    AppSettings &s = AppSettings::instance();
+    const ArchiveFormat savedFormat = s.defaultCompressFormat();
+    const int savedLevel = s.defaultCompressionLevel();
+    const QString savedLayout = s.uiLayoutMode();
+
+    // The General page works the same in both interface layouts.
+    // 两种界面布局下常规页行为一致。
+    for (const QString &layout : {QStringLiteral("modern"),
+                                  QStringLiteral("classic")}) {
+        s.setUiLayoutMode(layout);
+        s.setDefaultCompressFormat(ArchiveFormat::Zip);
+        s.setDefaultCompressionLevel(5);
+        PreferencesDialog dialog;
+        auto *combo = dialog.findChild<CompressionLevelCombo *>(
+            QStringLiteral("PrefsLevelCombo"));
+        QVERIFY(combo);
+        QVERIFY(combo->isEnabled());
+        QVERIFY(!combo->isHidden());
+        QCOMPARE(combo->count(), 6);
+        QCOMPARE(combo->level(), 6); // legacy 5 normalises to Standard
+        acceptDialog(dialog);
+        QCOMPARE(s.defaultCompressionLevel(), 6);
+    }
+
+    // Preferences: switching the default format updates the presets at once.
+    // 偏好设置：切换默认格式时立即更新预设。
+    s.setUiLayoutMode(QStringLiteral("modern"));
+    s.setDefaultCompressFormat(ArchiveFormat::Zip);
+    s.setDefaultCompressionLevel(0);
+    {
+        PreferencesDialog dialog;
+        auto *format = dialog.findChild<QComboBox *>(
+            QStringLiteral("PrefsFormatCombo"));
+        auto *level = dialog.findChild<CompressionLevelCombo *>(
+            QStringLiteral("PrefsLevelCombo"));
+        QVERIFY(format);
+        QVERIFY(level);
+        QCOMPARE(level->count(), 6);
+        QVERIFY(level->findData(0) >= 0);
+
+        format->setCurrentIndex(
+            format->findData(static_cast<int>(ArchiveFormat::TarGz)));
+        QVERIFY(level->isEnabled());
+        QCOMPARE(level->count(), 5);
+        QCOMPARE(level->findData(0), -1);
+        QCOMPARE(level->level(), 1); // Store is unavailable -> Fastest
+
+        format->setCurrentIndex(
+            format->findData(static_cast<int>(ArchiveFormat::Tar)));
+        QVERIFY(!level->isEnabled());
+        bool tarHint = false;
+        for (QLabel *label : dialog.findChildren<QLabel *>()) {
+            if (label->text().contains(QStringLiteral("Tar"))) {
+                tarHint = true;
+                break;
+            }
+        }
+        QVERIFY(tarHint);
+        acceptDialog(dialog);
+        QCOMPARE(s.defaultCompressFormat(), ArchiveFormat::Tar);
+    }
+
+    // Compress dialog: the same per-format rules and the disabled Tar hint.
+    // 压缩对话框：同样的按格式规则，以及 Tar 置灰提示。
+    s.setDefaultCompressFormat(ArchiveFormat::Zip);
+    s.setDefaultCompressionLevel(0);
+    {
+        CompressDialog dialog{QStringList()};
+        auto *format = dialog.findChild<QComboBox *>(
+            QStringLiteral("CompressFormatCombo"));
+        auto *level = dialog.findChild<CompressionLevelCombo *>(
+            QStringLiteral("CompressLevelCombo"));
+        QVERIFY(format);
+        QVERIFY(level);
+        QCOMPARE(level->count(), 6);
+        QCOMPARE(level->level(), 0);
+        QVERIFY(level->isEnabled());
+
+        format->setCurrentIndex(
+            format->findData(static_cast<int>(ArchiveFormat::TarGz)));
+        QVERIFY(level->isEnabled());
+        QCOMPARE(level->count(), 5);
+        QCOMPARE(level->findData(0), -1);
+        QCOMPARE(level->level(), 1);
+        QCOMPARE(dialog.options().compressionLevel, 1);
+
+        format->setCurrentIndex(
+            format->findData(static_cast<int>(ArchiveFormat::TarXz)));
+        QCOMPARE(level->count(), 5);
+        QCOMPARE(level->findData(0), -1);
+
+        format->setCurrentIndex(
+            format->findData(static_cast<int>(ArchiveFormat::TarZst)));
+        QVERIFY(level->isEnabled());
+        QCOMPARE(level->count(), 5);
+        QCOMPARE(level->findData(0), -1);
+        QCOMPARE(level->level(), 1);
+
+        format->setCurrentIndex(
+            format->findData(static_cast<int>(ArchiveFormat::Zstd)));
+        QVERIFY(level->isEnabled());
+        QCOMPARE(level->count(), 5);
+        QCOMPARE(level->findData(0), -1);
+        QVERIFY(format->findData(static_cast<int>(ArchiveFormat::TarZst)) >= 0);
+        QVERIFY(format->findData(static_cast<int>(ArchiveFormat::Zstd)) >= 0);
+
+        format->setCurrentIndex(
+            format->findData(static_cast<int>(ArchiveFormat::Tar)));
+        QVERIFY(!level->isEnabled());
+        bool tarHintVisible = false;
+        for (QLabel *label : dialog.findChildren<QLabel *>()) {
+            if (label->text().contains(QStringLiteral("Tar"))
+                && !label->isHidden()) {
+                tarHintVisible = true;
+                break;
+            }
+        }
+        QVERIFY(tarHintVisible);
+        QCOMPARE(dialog.options().compressionLevel, 0);
+    }
+
+    s.setUiLayoutMode(savedLayout);
+    s.setDefaultCompressFormat(savedFormat);
+    s.setDefaultCompressionLevel(savedLevel);
 }
 
 // The last-visited local directory is written after a short debounce so rapid

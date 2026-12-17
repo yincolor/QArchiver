@@ -94,6 +94,8 @@ void SevenZipListParser::feedLine(const QString &rawLine)
         }
     } else if (key == QLatin1String("Encrypted")) {
         m_current.isEncrypted = (value.trimmed() == QLatin1String("+"));
+    } else if (key == QLatin1String("Method")) {
+        m_current.compressionMethod = value.trimmed();
     }
 }
 

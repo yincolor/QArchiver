@@ -99,6 +99,23 @@ int SevenZipBackend::validateLevel(int level) const
     return qBound(0, level, 9);
 }
 
+int SevenZipBackend::detectExistingCompressionLevel() const
+{
+    bool sawFile = false;
+    for (const ArchiveEntry &entry : m_entries) {
+        if (entry.isDir || entry.isSymLink) {
+            continue;
+        }
+        sawFile = true;
+        const QString method = entry.compressionMethod.trimmed();
+        if (method.compare(QStringLiteral("Store"), Qt::CaseInsensitive) != 0
+            && method.compare(QStringLiteral("Copy"), Qt::CaseInsensitive) != 0) {
+            return -1;
+        }
+    }
+    return sawFile ? 0 : -1;
+}
+
 void SevenZipBackend::openArchive(const QString &filePath)
 {
     const QFileInfo info(filePath);
@@ -585,8 +602,14 @@ void SevenZipBackend::addFiles(const AddFilesOptions &options)
     if (!formatSwitch().isEmpty()) {
         args << formatSwitch();
     }
-    args << QStringLiteral("-mx=%1").arg(validateLevel(options.compressionLevel))
-         << QStringLiteral("-sccUTF-8")
+    int level = options.compressionLevel;
+    if (level < 0) {
+        level = detectExistingCompressionLevel();
+    }
+    if (level >= 0) {
+        args << QStringLiteral("-mx=%1").arg(validateLevel(level));
+    }
+    args << QStringLiteral("-sccUTF-8")
          << QStringLiteral("-bsp1");
     if (m_encrypted && options.password.isEmpty()) {
         emit passwordRequested();
@@ -676,15 +699,25 @@ void SevenZipBackend::addFiles(const AddFilesOptions &options)
          << (relativeMode ? QFileInfo(options.archivePath).absoluteFilePath()
                           : options.archivePath);
 
+    if (!SevenZipUtils::checkRewriteSpace(options.archivePath)) {
+        emit errorOccurred(
+            ArchiveErrorCode::Unknown,
+            tr("Not enough free disk space to modify this archive"));
+        return;
+    }
+    const bool tempExisted = SevenZipUtils::tempArchiveExists(options.archivePath);
+
     const ProcessResult result = ProcessRunner::run(
         sevenZip, args, QString(), QProcessEnvironment(),
         workingDir, 300000, &m_cancelRequested);
 
     if (result.cancelled) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
         return;
     }
     if (!result.success()) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         if (options.password.isEmpty()
             && result.stdErr.contains(QStringLiteral("password"), Qt::CaseInsensitive)) {
             emit passwordRequested();
@@ -759,15 +792,25 @@ void SevenZipBackend::deleteFiles(const DeleteFilesOptions &options)
 
     args << QStringLiteral("--") << options.archivePath;
 
+    if (!SevenZipUtils::checkRewriteSpace(options.archivePath)) {
+        emit errorOccurred(
+            ArchiveErrorCode::Unknown,
+            tr("Not enough free disk space to modify this archive"));
+        return;
+    }
+    const bool tempExisted = SevenZipUtils::tempArchiveExists(options.archivePath);
+
     const ProcessResult result = ProcessRunner::run(
         sevenZip, args, QString(), QProcessEnvironment(),
         QString(), 300000, &m_cancelRequested);
 
     if (result.cancelled) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
         return;
     }
     if (!result.success()) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         if (options.password.isEmpty()
             && result.stdErr.contains(QStringLiteral("password"), Qt::CaseInsensitive)) {
             emit passwordRequested();
@@ -778,6 +821,110 @@ void SevenZipBackend::deleteFiles(const DeleteFilesOptions &options)
         return;
     }
     emit operationFinished(true, tr("Files deleted from archive"));
+}
+
+void SevenZipBackend::renameEntry(const RenameEntryOptions &options)
+{
+    if (isReadOnly()) {
+        emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
+                           tr("This archive format is read-only"));
+        return;
+    }
+    if (!supportsAppend()) {
+        emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
+                           tr("Cannot rename entries in a split archive"));
+        return;
+    }
+
+    const QString sevenZip = sevenZipPath();
+    if (sevenZip.isEmpty()) {
+        emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("7z tool not found"));
+        return;
+    }
+
+    const QString oldPath = FileUtils::normalizeEntryPath(options.oldPath);
+    const QString newPath = FileUtils::normalizeEntryPath(options.newPath);
+    const auto unsafe = [](const QString &path) {
+        return path.isEmpty()
+            || path.split(QLatin1Char('/'), Qt::SkipEmptyParts)
+                   .contains(QStringLiteral(".."));
+    };
+    if (unsafe(oldPath)) {
+        emit errorOccurred(ArchiveErrorCode::PathTraversalBlocked,
+                           tr("Blocked unsafe path: %1").arg(options.oldPath));
+        return;
+    }
+    if (unsafe(newPath)) {
+        emit errorOccurred(ArchiveErrorCode::PathTraversalBlocked,
+                           tr("Blocked unsafe path: %1").arg(options.newPath));
+        return;
+    }
+    const auto parentOf = [](const QString &path) {
+        const int slash = path.lastIndexOf(QLatin1Char('/'));
+        return slash < 0 ? QString() : path.left(slash + 1);
+    };
+    if (parentOf(oldPath) != parentOf(newPath)) {
+        emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
+                           tr("Entries can only be renamed in place"));
+        return;
+    }
+    if (!m_nameEncoding.isEmpty()
+        && m_nameEncoding.compare(QStringLiteral("UTF-8"), Qt::CaseInsensitive) != 0
+        && m_nameEncoding.compare(QStringLiteral("ASCII"), Qt::CaseInsensitive) != 0) {
+        emit errorOccurred(
+            ArchiveErrorCode::OperationNotSupported,
+            tr("Renaming entries with legacy filename encoding is not supported"));
+        return;
+    }
+    if (oldPath == newPath) {
+        emit operationFinished(true, tr("Entry renamed"));
+        return;
+    }
+
+    QStringList args;
+    args << QStringLiteral("rn");
+    if (!formatSwitch().isEmpty()) {
+        args << formatSwitch();
+    }
+    args << QStringLiteral("-sccUTF-8");
+    if (m_encrypted && options.password.isEmpty()) {
+        emit passwordRequested();
+        return;
+    }
+    if (!options.password.isEmpty()) {
+        args << QStringLiteral("-p") + options.password;
+    }
+    args << QStringLiteral("--") << options.archivePath << oldPath << newPath;
+
+    if (!SevenZipUtils::checkRewriteSpace(options.archivePath)) {
+        emit errorOccurred(
+            ArchiveErrorCode::Unknown,
+            tr("Not enough free disk space to modify this archive"));
+        return;
+    }
+    const bool tempExisted = SevenZipUtils::tempArchiveExists(options.archivePath);
+
+    const ProcessResult result = ProcessRunner::run(
+        sevenZip, args, QString(), QProcessEnvironment(),
+        QString(), 300000, &m_cancelRequested);
+
+    if (result.cancelled) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
+        emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
+        return;
+    }
+    if (!result.success()) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
+        if (options.password.isEmpty()
+            && result.stdErr.contains(QStringLiteral("password"), Qt::CaseInsensitive)) {
+            emit passwordRequested();
+            return;
+        }
+        emit errorOccurred(ArchiveErrorCode::Unknown,
+                           tr("Rename entry failed: %1").arg(result.stdErr.trimmed()));
+        return;
+    }
+    emit operationFinished(true, tr("Entry renamed"));
 }
 
 void SevenZipBackend::testArchive(const TestOptions &options)

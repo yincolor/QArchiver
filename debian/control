@@ -28,9 +28,9 @@ Description: Qt 6 archive manager with a modern HaoZip-style interface
  disc images, Debian (.deb) and RPM (.rpm) packages, cpio, cab, ar and
  lzh/lha archives (the additional formats are read-only).  Debian packages
  show their payload at the root with control files under DEBIAN/.  Archives
- are read in-process through libarchive when possible and fall back to the
- bundled 7-Zip helper otherwise; POSIX permission bits are restored on
- extraction.
+ are read in-process through libarchive when possible (zstd streams always use
+ the bundled zstd library) and fall back to the bundled 7-Zip helper otherwise;
+ POSIX permission bits are restored on extraction.
  .
  The default modern layout follows HaoZip: a flat colourful toolbar, a
  folder pane, a details pane with archive properties, archive-wide search,

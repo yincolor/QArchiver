@@ -5,12 +5,14 @@
 #include "backends/tar/TarBackend.h"
 
 #include "backends/ExtractionUtils.h"
+#include "backends/zstd/ZstdCodec.h"
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 
 #include <memory>
 
@@ -85,11 +87,7 @@ int TarBackend::validateCompressionLevel(int level) const
     if (m_format == ArchiveFormat::Tar) {
         return -1;
     }
-    int minLevel = 0;
-    if (m_format == ArchiveFormat::TarGz || m_format == ArchiveFormat::TarBz2) {
-        minLevel = 1;
-    }
-    if (level < minLevel || level > 9) {
+    if (level < 1 || level > 9) {
         return -1;
     }
     return level;
@@ -125,7 +123,33 @@ TarBackend::InnerTarResult TarBackend::extractInnerTar(const QString &sevenZip,
                                                        QString &innerTarPath,
                                                        QString &errorText)
 {
-    QDir().mkpath(outerDir);
+    if (!QDir().mkpath(outerDir)) {
+        errorText = tr("Cannot create a temporary directory");
+        return InnerTarResult::Failed;
+    }
+
+    if (m_format == ArchiveFormat::TarZst) {
+        innerTarPath = QDir(outerDir).filePath(QStringLiteral("inner.tar"));
+        const auto cancel = [this]() { return isCancelled(); };
+        QString zstdError;
+        const ZstdCodec::Result result = ZstdCodec::decompressFile(
+            m_archivePath, innerTarPath, cancel, {}, &zstdError);
+        if (result == ZstdCodec::Result::Cancelled) {
+            QFile::remove(innerTarPath);
+            innerTarPath.clear();
+            return InnerTarResult::Cancelled;
+        }
+        if (result == ZstdCodec::Result::Error) {
+            QFile::remove(innerTarPath);
+            innerTarPath.clear();
+            errorText = tr("Decompression failed (corrupted stream): %1")
+                            .arg(zstdError);
+            return InnerTarResult::Failed;
+        }
+        LOG_DEBUG("TarBackend", "Decompressed zstd stream %s with built-in zstd",
+                  m_archivePath.toUtf8().constData());
+        return InnerTarResult::Ok;
+    }
 
     QStringList args;
     args << QStringLiteral("x")
@@ -492,14 +516,6 @@ void TarBackend::extract(const ExtractOptions &options)
 
 void TarBackend::compress(const CompressOptions &options)
 {
-    if (m_format == ArchiveFormat::TarZst) {
-        emit errorOccurred(
-            ArchiveErrorCode::OperationNotSupported,
-            tr("The bundled 7-Zip can read .tar.zst but cannot create it. "
-               "Use tar.gz/tar.xz/tar.bz2 for creation."));
-        return;
-    }
-
     const QString sevenZip = SevenZipUtils::resolveSevenZip();
     if (sevenZip.isEmpty()) {
         emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("7z tool not found"));
@@ -621,44 +637,99 @@ void TarBackend::compress(const CompressOptions &options)
             return;
         }
 
-        QFile::remove(options.archivePath);
-
-        QStringList compressArgs;
-        compressArgs << QStringLiteral("a")
-                     << compressionSwitch()
-                     << QStringLiteral("-mmt=on")
-                     << QStringLiteral("-sccUTF-8");
-        if (level >= 0) {
-            compressArgs << QStringLiteral("-mx=%1").arg(level);
-        }
-        compressArgs << QStringLiteral("--")
-                     << options.archivePath << innerTar;
-
-        LOG_DEBUG("TarBackend", "Compress: %s",
-                  ProcessRunner::maskedCommand(sevenZip, compressArgs).toUtf8().constData());
-
-        const ProcessResult compressResult = ProcessRunner::run(
-            sevenZip, compressArgs, QString(), QProcessEnvironment(),
-            QString(), 0, &m_cancelRequested,
-            [this](const QString &line, bool isError) {
-                if (!isError && !line.isEmpty()) {
-                    emit outputReady(line);
-                }
-            },
-            outputOptions);
-
-        if (compressResult.cancelled || !compressResult.success()) {
-            QFile::remove(options.archivePath);
-            if (compressResult.cancelled) {
-                emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
-            } else if (!compressResult.started) {
-                emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("Failed to start 7z"));
-            } else {
-                emit errorOccurred(ArchiveErrorCode::Unknown,
-                                   tr("Compression failed: %1")
-                                       .arg(compressResult.stdErr.trimmed()));
+        if (m_format == ArchiveFormat::TarZst) {
+            const QFileInfo targetInfo(options.archivePath);
+            QTemporaryFile temp(
+                QDir(targetInfo.absolutePath())
+                    .filePath(QStringLiteral(".qarchiver-zstd-XXXXXX")));
+            if (!temp.open()) {
+                emit errorOccurred(
+                    ArchiveErrorCode::PermissionDenied,
+                    tr("Cannot create a temporary file next to the target"));
+                return;
             }
-            return;
+            const QString tempPath = temp.fileName();
+            temp.close();
+
+            const int preset = level >= 0 ? level : 6;
+            const auto cancel = [this]() { return isCancelled(); };
+            const auto progress = [this, total, &processed](
+                                      qint64 done, qint64 totalBytes) {
+                int percent = totalBytes > 0
+                    ? 90 + static_cast<int>(done * 10 / totalBytes)
+                    : 95;
+                percent = qBound(90, percent, 100);
+                emit progressChanged(percent, total, processed, -1);
+            };
+            QString zstdError;
+            const ZstdCodec::Result zresult = ZstdCodec::compressFile(
+                innerTar, tempPath, preset, cancel, progress, &zstdError);
+            if (zresult == ZstdCodec::Result::Cancelled) {
+                emit errorOccurred(ArchiveErrorCode::Cancelled,
+                                   tr("Operation cancelled"));
+                return;
+            }
+            if (zresult == ZstdCodec::Result::Error) {
+                emit errorOccurred(
+                    ArchiveErrorCode::Unknown,
+                    tr("Compression failed: %1").arg(zstdError));
+                return;
+            }
+
+            temp.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                               | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+            temp.setAutoRemove(false);
+            QFile::remove(options.archivePath);
+            if (!FileUtils::moveFileAtomically(tempPath, options.archivePath)) {
+                QFile::remove(tempPath);
+                emit errorOccurred(
+                    ArchiveErrorCode::Unknown,
+                    tr("Failed to move compressed file to %1")
+                        .arg(options.archivePath));
+                return;
+            }
+            LOG_DEBUG("TarBackend", "Compressed tar.zst with built-in zstd: %s",
+                      options.archivePath.toUtf8().constData());
+        } else {
+            QFile::remove(options.archivePath);
+
+            QStringList compressArgs;
+            compressArgs << QStringLiteral("a")
+                         << compressionSwitch()
+                         << QStringLiteral("-mmt=on")
+                         << QStringLiteral("-sccUTF-8");
+            if (level >= 0) {
+                compressArgs << QStringLiteral("-mx=%1").arg(level);
+            }
+            compressArgs << QStringLiteral("--")
+                         << options.archivePath << innerTar;
+
+            LOG_DEBUG("TarBackend", "Compress: %s",
+                      ProcessRunner::maskedCommand(sevenZip, compressArgs).toUtf8().constData());
+
+            const ProcessResult compressResult = ProcessRunner::run(
+                sevenZip, compressArgs, QString(), QProcessEnvironment(),
+                QString(), 0, &m_cancelRequested,
+                [this](const QString &line, bool isError) {
+                    if (!isError && !line.isEmpty()) {
+                        emit outputReady(line);
+                    }
+                },
+                outputOptions);
+
+            if (compressResult.cancelled || !compressResult.success()) {
+                QFile::remove(options.archivePath);
+                if (compressResult.cancelled) {
+                    emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
+                } else if (!compressResult.started) {
+                    emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("Failed to start 7z"));
+                } else {
+                    emit errorOccurred(ArchiveErrorCode::Unknown,
+                                       tr("Compression failed: %1")
+                                           .arg(compressResult.stdErr.trimmed()));
+                }
+                return;
+            }
         }
     } else {
         QFile::remove(options.archivePath);
@@ -810,19 +881,30 @@ void TarBackend::addFiles(const AddFilesOptions &options)
          << (relativeMode ? QFileInfo(options.archivePath).absoluteFilePath()
                           : options.archivePath);
 
+    if (!SevenZipUtils::checkRewriteSpace(options.archivePath)) {
+        emit errorOccurred(
+            ArchiveErrorCode::Unknown,
+            tr("Not enough free disk space to modify this archive"));
+        return;
+    }
+    const bool tempExisted = SevenZipUtils::tempArchiveExists(options.archivePath);
+
     const ProcessResult result = ProcessRunner::run(
         sevenZip, args, QString(), QProcessEnvironment(),
         workingDir, 300000, &m_cancelRequested);
 
     if (result.cancelled) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
         return;
     }
     if (!result.started) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("Failed to start 7z"));
         return;
     }
     if (!result.success()) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::Unknown,
                            tr("Add files failed: %1").arg(result.stdErr.trimmed()));
         return;
@@ -880,24 +962,124 @@ void TarBackend::deleteFiles(const DeleteFilesOptions &options)
 
     args << QStringLiteral("--") << options.archivePath;
 
+    if (!SevenZipUtils::checkRewriteSpace(options.archivePath)) {
+        emit errorOccurred(
+            ArchiveErrorCode::Unknown,
+            tr("Not enough free disk space to modify this archive"));
+        return;
+    }
+    const bool tempExisted = SevenZipUtils::tempArchiveExists(options.archivePath);
+
     const ProcessResult result = ProcessRunner::run(
         sevenZip, args, QString(), QProcessEnvironment(),
         QString(), 300000, &m_cancelRequested);
 
     if (result.cancelled) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
         return;
     }
     if (!result.started) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("Failed to start 7z"));
         return;
     }
     if (!result.success()) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
         emit errorOccurred(ArchiveErrorCode::Unknown,
                            tr("Delete files failed: %1").arg(result.stdErr.trimmed()));
         return;
     }
     emit operationFinished(true, tr("Files deleted from archive"));
+}
+
+void TarBackend::renameEntry(const RenameEntryOptions &options)
+{
+    if (!supportsAppend()) {
+        emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
+                           tr("Cannot rename entries in compressed tar archives"));
+        return;
+    }
+
+    const QString sevenZip = SevenZipUtils::resolveSevenZip();
+    if (sevenZip.isEmpty()) {
+        emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("7z tool not found"));
+        return;
+    }
+
+    const QString oldPath = FileUtils::normalizeEntryPath(options.oldPath);
+    const QString newPath = FileUtils::normalizeEntryPath(options.newPath);
+    const auto unsafe = [](const QString &path) {
+        return path.isEmpty()
+            || path.split(QLatin1Char('/'), Qt::SkipEmptyParts)
+                   .contains(QStringLiteral(".."));
+    };
+    if (unsafe(oldPath)) {
+        emit errorOccurred(ArchiveErrorCode::PathTraversalBlocked,
+                           tr("Blocked unsafe path: %1").arg(options.oldPath));
+        return;
+    }
+    if (unsafe(newPath)) {
+        emit errorOccurred(ArchiveErrorCode::PathTraversalBlocked,
+                           tr("Blocked unsafe path: %1").arg(options.newPath));
+        return;
+    }
+    const auto parentOf = [](const QString &path) {
+        const int slash = path.lastIndexOf(QLatin1Char('/'));
+        return slash < 0 ? QString() : path.left(slash + 1);
+    };
+    if (parentOf(oldPath) != parentOf(newPath)) {
+        emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
+                           tr("Entries can only be renamed in place"));
+        return;
+    }
+    if (!m_nameEncoding.isEmpty()
+        && m_nameEncoding.compare(QStringLiteral("UTF-8"), Qt::CaseInsensitive) != 0
+        && m_nameEncoding.compare(QStringLiteral("ASCII"), Qt::CaseInsensitive) != 0) {
+        emit errorOccurred(
+            ArchiveErrorCode::OperationNotSupported,
+            tr("Renaming entries with legacy filename encoding is not supported"));
+        return;
+    }
+    if (oldPath == newPath) {
+        emit operationFinished(true, tr("Entry renamed"));
+        return;
+    }
+
+    QStringList args;
+    args << QStringLiteral("rn") << QStringLiteral("-ttar")
+         << QStringLiteral("-sccUTF-8")
+         << QStringLiteral("--") << options.archivePath << oldPath << newPath;
+
+    if (!SevenZipUtils::checkRewriteSpace(options.archivePath)) {
+        emit errorOccurred(
+            ArchiveErrorCode::Unknown,
+            tr("Not enough free disk space to modify this archive"));
+        return;
+    }
+    const bool tempExisted = SevenZipUtils::tempArchiveExists(options.archivePath);
+
+    const ProcessResult result = ProcessRunner::run(
+        sevenZip, args, QString(), QProcessEnvironment(),
+        QString(), 300000, &m_cancelRequested);
+
+    if (result.cancelled) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
+        emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
+        return;
+    }
+    if (!result.started) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
+        emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("Failed to start 7z"));
+        return;
+    }
+    if (!result.success()) {
+        SevenZipUtils::cleanupTempArchive(options.archivePath, tempExisted);
+        emit errorOccurred(ArchiveErrorCode::Unknown,
+                           tr("Rename entry failed: %1").arg(result.stdErr.trimmed()));
+        return;
+    }
+    emit operationFinished(true, tr("Entry renamed"));
 }
 
 void TarBackend::testArchive(const TestOptions &options)

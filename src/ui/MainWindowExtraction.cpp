@@ -166,7 +166,6 @@ void MainWindow::addFilesToCurrentArchive(const QStringList &files,
     options.archivePath = ArchiveManager::instance().currentPath();
     options.sourceFiles = files;
     options.password = m_currentPassword;
-    options.compressionLevel = AppSettings::instance().defaultCompressionLevel();
     options.followSymlinks = AppSettings::instance().followSymlinks();
     options.targetDir = targetDir;
 

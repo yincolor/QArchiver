@@ -10,7 +10,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QTemporaryFile>
 
+#include "backends/zstd/ZstdCodec.h"
 #include "utils/FileUtils.h"
 #include "utils/Logger.h"
 #include "utils/ProcessRunner.h"
@@ -47,6 +49,10 @@ QString StreamBackend::inferInternalName() const
 
 qint64 StreamBackend::queryUncompressedSize() const
 {
+    if (m_format == ArchiveFormat::Zstd) {
+        return ZstdCodec::frameContentSize(m_archivePath);
+    }
+
     const QString sevenZip = sevenZipPath();
     if (sevenZip.isEmpty()) {
         return -1;
@@ -130,10 +136,78 @@ void StreamBackend::listContents(const ListOptions &)
     emit fileListReady({m_entry});
 }
 
+void StreamBackend::extractZstd(const ExtractOptions &options)
+{
+    QDir().mkpath(options.destDir);
+    const QString tempDir = FileUtils::createTempExtractDir(options.destDir);
+    const QString tempFile = QDir(tempDir).filePath(QStringLiteral("stream.out"));
+
+    const auto cancel = [this]() { return isCancelled(); };
+    const auto progress = [this](qint64 done, qint64 total) {
+        const int percent = total > 0
+            ? qBound(0, static_cast<int>(done * 100 / total), 100)
+            : 0;
+        emit progressChanged(percent, 100, percent, -1);
+    };
+
+    QString errorText;
+    const ZstdCodec::Result result = ZstdCodec::decompressFile(
+        m_archivePath, tempFile, cancel, progress, &errorText);
+    if (result == ZstdCodec::Result::Cancelled) {
+        FileUtils::removeTemporaryDirectory(tempDir);
+        emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
+        return;
+    }
+    if (result == ZstdCodec::Result::Error) {
+        LOG_DEBUG("StreamBackend", "zstd extraction failed for %s: %s",
+                  m_archivePath.toUtf8().constData(),
+                  errorText.toUtf8().constData());
+        FileUtils::removeTemporaryDirectory(tempDir);
+        emit errorOccurred(ArchiveErrorCode::CorruptedArchive,
+                           errorText.isEmpty()
+                               ? tr("Decompression failed (corrupted stream)")
+                               : errorText);
+        return;
+    }
+
+    QString destPath = QDir(options.destDir).filePath(inferInternalName());
+    if (QFileInfo::exists(destPath) || QFileInfo(destPath).isSymLink()) {
+        switch (options.overwrite) {
+        case OverwritePolicy::Never:
+            FileUtils::removeTemporaryDirectory(tempDir);
+            emit progressChanged(100, 100, 100, -1);
+            emit operationFinished(true, tr("Decompression completed"));
+            return;
+        case OverwritePolicy::Rename:
+            destPath = FileUtils::uniqueDestinationPath(destPath);
+            break;
+        case OverwritePolicy::Ask:
+        case OverwritePolicy::Always:
+            QFile::remove(destPath);
+            break;
+        }
+    }
+
+    if (!FileUtils::moveFileAtomically(tempFile, destPath)) {
+        FileUtils::removeTemporaryDirectory(tempDir);
+        emit errorOccurred(ArchiveErrorCode::Unknown,
+                           tr("Failed to move extracted file to %1").arg(destPath));
+        return;
+    }
+    FileUtils::removeTemporaryDirectory(tempDir);
+
+    emit progressChanged(100, 100, 100, -1);
+    emit operationFinished(true, tr("Decompression completed"));
+}
+
 void StreamBackend::extract(const ExtractOptions &options)
 {
     if (!m_isOpen) {
         emit errorOccurred(ArchiveErrorCode::Unknown, tr("Archive not opened"));
+        return;
+    }
+    if (m_format == ArchiveFormat::Zstd) {
+        extractZstd(options);
         return;
     }
 
@@ -233,19 +307,74 @@ void StreamBackend::extract(const ExtractOptions &options)
     emit operationFinished(true, tr("Decompression completed"));
 }
 
-void StreamBackend::compress(const CompressOptions &options)
+void StreamBackend::compressZstd(const CompressOptions &options)
 {
-    QString typeFlag;
-    switch (m_format) {
-    case ArchiveFormat::Gzip:  typeFlag = QStringLiteral("-tgzip"); break;
-    case ArchiveFormat::Bzip2: typeFlag = QStringLiteral("-tbzip2"); break;
-    case ArchiveFormat::Xz:    typeFlag = QStringLiteral("-txz"); break;
-    default:
-        emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
-                           tr("This format cannot be created here"));
+    const QFileInfo sourceInfo(options.sourceFiles.first());
+    const QFileInfo targetInfo(options.archivePath);
+    const QString targetDir = targetInfo.absolutePath();
+    if (!QDir().mkpath(targetDir)) {
+        emit errorOccurred(ArchiveErrorCode::PermissionDenied,
+                           tr("Cannot create target directory: %1").arg(targetDir));
         return;
     }
 
+    QTemporaryFile temp(
+        QDir(targetDir).filePath(QStringLiteral(".qarchiver-zstd-XXXXXX")));
+    if (!temp.open()) {
+        emit errorOccurred(ArchiveErrorCode::PermissionDenied,
+                           tr("Cannot create a temporary file next to the target"));
+        return;
+    }
+    const QString tempPath = temp.fileName();
+    temp.close();
+
+    LOG_DEBUG("StreamBackend", "Compress zstd: %s -> %s (level %d)",
+              sourceInfo.absoluteFilePath().toUtf8().constData(),
+              options.archivePath.toUtf8().constData(),
+              options.compressionLevel);
+
+    const auto cancel = [this]() { return isCancelled(); };
+    const auto progress = [this](qint64 done, qint64 total) {
+        const int percent = total > 0
+            ? qBound(0, static_cast<int>(done * 100 / total), 100)
+            : 0;
+        emit progressChanged(percent, 100, percent, -1);
+    };
+
+    QString errorText;
+    const ZstdCodec::Result result = ZstdCodec::compressFile(
+        sourceInfo.absoluteFilePath(), tempPath,
+        options.compressionLevel, cancel, progress, &errorText);
+    if (result == ZstdCodec::Result::Cancelled) {
+        emit errorOccurred(ArchiveErrorCode::Cancelled,
+                           tr("Operation cancelled"));
+        return;
+    }
+    if (result == ZstdCodec::Result::Error) {
+        emit errorOccurred(
+            ArchiveErrorCode::Unknown,
+            tr("Compression failed: %1").arg(errorText));
+        return;
+    }
+
+    temp.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                       | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+    temp.setAutoRemove(false);
+    QFile::remove(options.archivePath);
+    if (!FileUtils::moveFileAtomically(tempPath, options.archivePath)) {
+        QFile::remove(tempPath);
+        emit errorOccurred(ArchiveErrorCode::Unknown,
+                           tr("Failed to move compressed file to %1")
+                               .arg(options.archivePath));
+        return;
+    }
+
+    emit progressChanged(100, 100, 100, -1);
+    emit operationFinished(true, tr("Compression completed"));
+}
+
+void StreamBackend::compress(const CompressOptions &options)
+{
     if (options.sourceFiles.size() != 1) {
         emit errorOccurred(
             ArchiveErrorCode::OperationNotSupported,
@@ -262,6 +391,21 @@ void StreamBackend::compress(const CompressOptions &options)
     if (options.archivePath.trimmed().isEmpty()) {
         emit errorOccurred(ArchiveErrorCode::Unknown,
                            tr("No archive name specified"));
+        return;
+    }
+    if (m_format == ArchiveFormat::Zstd) {
+        compressZstd(options);
+        return;
+    }
+
+    QString typeFlag;
+    switch (m_format) {
+    case ArchiveFormat::Gzip:  typeFlag = QStringLiteral("-tgzip"); break;
+    case ArchiveFormat::Bzip2: typeFlag = QStringLiteral("-tbzip2"); break;
+    case ArchiveFormat::Xz:    typeFlag = QStringLiteral("-txz"); break;
+    default:
+        emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
+                           tr("This format cannot be created here"));
         return;
     }
 
@@ -332,8 +476,40 @@ void StreamBackend::deleteFiles(const DeleteFilesOptions &)
                        tr("Cannot delete files from a pure compression stream"));
 }
 
+void StreamBackend::renameEntry(const RenameEntryOptions &)
+{
+    emit errorOccurred(ArchiveErrorCode::OperationNotSupported,
+                       tr("Cannot rename entries in a pure compression stream"));
+}
+
 void StreamBackend::testArchive(const TestOptions &)
 {
+    if (m_format == ArchiveFormat::Zstd) {
+        const auto cancel = [this]() { return isCancelled(); };
+        const auto progress = [this](qint64 done, qint64 total) {
+            const int percent = total > 0
+                ? qBound(0, static_cast<int>(done * 100 / total), 100)
+                : 0;
+            emit progressChanged(percent, 100, percent, -1);
+        };
+        QString errorText;
+        const ZstdCodec::Result result = ZstdCodec::verifyFile(
+            m_archivePath, cancel, progress, &errorText);
+        if (result == ZstdCodec::Result::Cancelled) {
+            emit errorOccurred(ArchiveErrorCode::Cancelled, tr("Operation cancelled"));
+            return;
+        }
+        if (result == ZstdCodec::Result::Error) {
+            emit errorOccurred(ArchiveErrorCode::CorruptedArchive,
+                               errorText.isEmpty()
+                                   ? tr("Stream test failed")
+                                   : errorText);
+            return;
+        }
+        emit operationFinished(true, tr("Stream integrity verified"));
+        return;
+    }
+
     const QString sevenZip = sevenZipPath();
     if (sevenZip.isEmpty()) {
         emit errorOccurred(ArchiveErrorCode::ToolNotFound, tr("7z tool not found"));

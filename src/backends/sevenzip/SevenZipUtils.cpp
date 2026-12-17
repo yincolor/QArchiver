@@ -6,6 +6,9 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QStorageInfo>
+#include <QFile>
 #include <QThread>
 #include <QUuid>
 
@@ -164,6 +167,36 @@ bool appendListFileArgs(ListFile &file, const QStringList &entries,
 
     args << charset << QStringLiteral("-i@") + file.path();
     return true;
+}
+
+bool tempArchiveExists(const QString &archivePath)
+{
+    return QFileInfo::exists(archivePath + QStringLiteral(".tmp"));
+}
+
+void cleanupTempArchive(const QString &archivePath, bool existedBefore)
+{
+    if (!existedBefore) {
+        QFile::remove(archivePath + QStringLiteral(".tmp"));
+    }
+}
+
+bool checkRewriteSpace(const QString &archivePath)
+{
+    const QFileInfo info(archivePath);
+    if (!info.exists()) {
+        return true;
+    }
+    const QStorageInfo storage(info.absolutePath());
+    if (!storage.isValid() || storage.bytesAvailable() < 0) {
+        // Unknown filesystem: let 7-Zip report any real disk-full failure.
+        // 未知文件系统：交由 7-Zip 报告真实的空间不足。
+        return true;
+    }
+    const qint64 archiveSize = info.size();
+    const qint64 margin = qMax<qint64>(1024 * 1024, archiveSize / 20);
+    const qint64 required = archiveSize + margin;
+    return storage.bytesAvailable() >= required;
 }
 
 void renameLegacyExtractedTree(const QByteArray &dirBytes, const QString &encoding)

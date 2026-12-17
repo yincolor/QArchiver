@@ -24,7 +24,7 @@
 #ifndef QARCHIVER_VERSION
 // Fallback for builds outside CMake; CMakeLists.txt passes the real version.
 // CMake 之外的构建回退；CMakeLists.txt 会传入真实版本。
-#define QARCHIVER_VERSION "2.5.0"
+#define QARCHIVER_VERSION "2.5.1"
 #endif
 
 namespace {

@@ -42,6 +42,8 @@ public:
     virtual void addFiles(const AddFilesOptions &options) = 0;
     // Delete entries from existing archive / 从已有压缩包删除条目
     virtual void deleteFiles(const DeleteFilesOptions &options) = 0;
+    // Rename one entry in an existing archive / 重命名已有压缩包中的单个条目
+    virtual void renameEntry(const RenameEntryOptions &options) = 0;
     // Test integrity (encrypted archives need password) / 测试完整性（加密包需要密码）
     virtual void testArchive(const TestOptions &options = {}) = 0;
     // Release file handles and clean up temp resources / 释放文件句柄并清理临时资源

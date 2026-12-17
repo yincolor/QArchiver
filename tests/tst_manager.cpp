@@ -878,6 +878,42 @@ void TestManager::addDeleteReopensReadOnlyBackend()
                  "the deleted file must be gone");
     }
 
+    // Reopen through the read-only libarchive backend again, then rename one
+    // entry: the manager must transparently reopen with the CLI backend and
+    // replay the rename.
+    // 重新通过只读 libarchive 后端打开，再重命名一个条目：
+    // 管理器必须透明地用命令行后端重新打开并重放重命名。
+    manager.closeArchive();
+    QSignalSpy reopenedSpy(&manager, &ArchiveManager::archiveOpened);
+    manager.openArchive(archive);
+    QTRY_COMPARE_WITH_TIMEOUT(reopenedSpy.count(), 1, 10000);
+    QVERIFY(qobject_cast<LibArchiveBackend *>(manager.backend()) != nullptr);
+
+    QSignalSpy renameFinished(&manager, &ArchiveManager::operationFinished);
+    RenameEntryOptions renameOptions;
+    renameOptions.archivePath = archive;
+    renameOptions.oldPath = QStringLiteral("first.txt");
+    renameOptions.newPath = QStringLiteral("renamed.txt");
+    manager.renameEntry(renameOptions);
+    QTRY_COMPARE_WITH_TIMEOUT(renameFinished.count(), 1, 15000);
+    QVERIFY2(renameFinished.first().at(0).toBool(),
+             "renameEntry should succeed after reopening with the CLI backend");
+    QVERIFY(manager.backend() != nullptr);
+    QVERIFY(qobject_cast<LibArchiveBackend *>(manager.backend()) == nullptr);
+
+    QSignalSpy renameListSpy(&manager, &ArchiveManager::fileListReady);
+    manager.listContents();
+    QTRY_COMPARE_WITH_TIMEOUT(renameListSpy.count(), 1, 10000);
+    bool foundRenamed = false;
+    for (const ArchiveEntry &entry : manager.entries()) {
+        QVERIFY2(!entry.path.endsWith(QStringLiteral("first.txt")),
+                 "the old name must be gone");
+        if (entry.path == QStringLiteral("renamed.txt")) {
+            foundRenamed = true;
+        }
+    }
+    QVERIFY2(foundRenamed, "the renamed entry must appear in the archive");
+
     manager.closeArchive();
     settings.setUseLibArchiveBackend(savedPreference);
 #endif

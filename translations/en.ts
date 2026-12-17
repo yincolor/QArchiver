@@ -188,7 +188,7 @@
     </message>
     <message>
         <location filename="../src/core/ArchiveManagerDispatch.cpp" line="+15"/>
-        <location line="+80"/>
+        <location line="+90"/>
         <source>Failed to dispatch the archive operation</source>
         <translation>Failed to dispatch the archive operation</translation>
     </message>
@@ -254,7 +254,12 @@
         <translation>Failed to dispatch the compression operation</translation>
     </message>
     <message>
-        <location line="+192"/>
+        <location line="+82"/>
+        <source>This archive does not support renaming entries</source>
+        <translation>This archive does not support renaming entries</translation>
+    </message>
+    <message>
+        <location line="+150"/>
         <source>Cancelled</source>
         <translation>Cancelled</translation>
     </message>
@@ -269,17 +274,18 @@
         <translation>libarchive cannot handle this archive, switching to the 7z command line.</translation>
     </message>
     <message>
-        <location filename="../src/core/ArchiveManager.cpp" line="-390"/>
+        <location filename="../src/core/ArchiveManager.cpp" line="-430"/>
         <location line="+42"/>
         <location line="+165"/>
         <location line="+30"/>
         <location line="+30"/>
-        <location filename="../src/core/ArchiveManagerDispatch.cpp" line="-305"/>
+        <location line="+30"/>
+        <location filename="../src/core/ArchiveManagerDispatch.cpp" line="-315"/>
         <source>No archive open</source>
         <translation>No archive open</translation>
     </message>
     <message>
-        <location line="-47"/>
+        <location line="-77"/>
         <source>This archive does not support adding files</source>
         <translation>This archive does not support adding files</translation>
     </message>
@@ -289,7 +295,7 @@
         <translation>This archive does not support deleting files</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+72"/>
         <source>Too many failed password attempts.</source>
         <translation>Too many failed password attempts.</translation>
     </message>
@@ -652,10 +658,10 @@
 <context>
     <name>CompressDialog</name>
     <message>
-        <location filename="../src/ui/dialogs/CompressDialog.cpp" line="+32"/>
-        <location line="+267"/>
+        <location filename="../src/ui/dialogs/CompressDialog.cpp" line="+33"/>
+        <location line="+266"/>
         <location line="+5"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Create Archive</source>
         <translation>Create Archive</translation>
     </message>
@@ -670,7 +676,7 @@
         <translation>Browse...</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>7z (.7z)</source>
         <translation>7z (.7z)</translation>
     </message>
@@ -706,6 +712,11 @@
     </message>
     <message>
         <location line="+1"/>
+        <source>Zstd tar (.tar.zst)</source>
+        <translation>Zstd tar (.tar.zst)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Gzip stream (.gz)</source>
         <translation>Gzip stream (.gz)</translation>
     </message>
@@ -720,7 +731,12 @@
         <translation>Xz stream (.xz)</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+1"/>
+        <source>Zstd stream (.zst)</source>
+        <translation>Zstd stream (.zst)</translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>(no encryption)</source>
         <translation>(no encryption)</translation>
     </message>
@@ -770,7 +786,7 @@
         <translation>Compression &amp;level:</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>&amp;Password:</source>
         <translation>&amp;Password:</translation>
     </message>
@@ -805,12 +821,17 @@
         <translation>Archives (*%1)</translation>
     </message>
     <message>
-        <location line="+59"/>
-        <source>A .gz / .bz2 / .xz stream can contain exactly one regular file.</source>
-        <translation>A .gz / .bz2 / .xz stream can contain exactly one regular file.</translation>
+        <location line="+60"/>
+        <source>A .gz / .bz2 / .xz / .zst stream can contain exactly one regular file.</source>
+        <translation>A .gz / .bz2 / .xz / .zst stream can contain exactly one regular file.</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+83"/>
+        <source>A .gz / .bz2 / .xz / .zst stream can contain exactly one regular file. Select a single file, or choose .tar.gz / .tar.bz2 / .tar.xz / .tar.zst to compress multiple files.</source>
+        <translation>A .gz / .bz2 / .xz / .zst stream can contain exactly one regular file. Select a single file, or choose .tar.gz / .tar.bz2 / .tar.xz / .tar.zst to compress multiple files.</translation>
+    </message>
+    <message>
+        <location line="-18"/>
         <source>Please specify an archive name.</source>
         <translation>Please specify an archive name.</translation>
     </message>
@@ -820,12 +841,7 @@
         <translation>No source files were selected.</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>A .gz / .bz2 / .xz stream can contain exactly one regular file. Select a single file, or choose .tar.gz / .tar.bz2 / .tar.xz to compress multiple files.</source>
-        <translation>A .gz / .bz2 / .xz stream can contain exactly one regular file. Select a single file, or choose .tar.gz / .tar.bz2 / .tar.xz to compress multiple files.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+22"/>
         <source>Overwrite Archive</source>
         <translation>Overwrite Archive</translation>
     </message>
@@ -839,6 +855,44 @@ Overwrite it?</source>
 %1
 
 Overwrite it?</translation>
+    </message>
+    <message>
+        <location line="-85"/>
+        <source>Tar only packages files without compression; no compression level applies.</source>
+        <translation>Tar only packages files without compression; no compression level applies.</translation>
+    </message>
+</context>
+<context>
+    <name>CompressionLevelCombo</name>
+    <message>
+        <location filename="../src/ui/widgets/CompressionLevelCombo.cpp" line="+16"/>
+        <source>Store (no compression)</source>
+        <translation>Store (no compression)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fastest</source>
+        <translation>Fastest</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fast</source>
+        <translation>Fast</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Standard (recommended)</source>
+        <translation>Standard (recommended)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>High compression</source>
+        <translation>High compression</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Maximum compression</source>
+        <translation>Maximum compression</translation>
     </message>
 </context>
 <context>
@@ -1376,19 +1430,19 @@ Overwrite it?</translation>
     <message>
         <location line="+6"/>
         <location line="+167"/>
-        <location line="+422"/>
+        <location line="+429"/>
         <source>Archive not opened</source>
         <translation>Archive not opened</translation>
     </message>
     <message>
-        <location line="-582"/>
+        <location line="-589"/>
         <location line="+211"/>
-        <location line="+378"/>
+        <location line="+385"/>
         <source>Cannot open archive</source>
         <translation>Cannot open archive</translation>
     </message>
     <message>
-        <location line="-527"/>
+        <location line="-534"/>
         <source>Cannot read archive</source>
         <translation>Cannot read archive</translation>
     </message>
@@ -1459,13 +1513,13 @@ Overwrite it?</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+99"/>
+        <location line="+106"/>
         <location line="+13"/>
         <source>Operation cancelled</source>
         <translation>Operation cancelled</translation>
     </message>
     <message>
-        <location line="-94"/>
+        <location line="-101"/>
         <source>Blocked unsafe symbolic link during extraction</source>
         <translation>Blocked unsafe symbolic link during extraction</translation>
     </message>
@@ -1493,6 +1547,11 @@ Overwrite it?</translation>
         <location line="+6"/>
         <source>Deleting files is not supported by the libarchive backend</source>
         <translation>Deleting files is not supported by the libarchive backend</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Renaming entries is not supported by the libarchive backend</source>
+        <translation>Renaming entries is not supported by the libarchive backend</translation>
     </message>
     <message>
         <location line="+43"/>
@@ -1573,7 +1632,7 @@ Skipping the link prevents it and its contents from being extracted. Aborting re
         <translation>Delete Selected</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="+46"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="+52"/>
         <source>Close</source>
         <translation>Close</translation>
     </message>
@@ -1583,7 +1642,7 @@ Skipping the link prevents it and its contents from being extracted. Aborting re
         <translation>Main</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+470"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+547"/>
         <location filename="../src/ui/MainWindowMenu.cpp" line="+5"/>
         <source>Preferences</source>
         <translation>Preferences</translation>
@@ -1647,13 +1706,13 @@ Use the Open button or drag a file here.</translation>
         <translation>Add Files</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="-104"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-177"/>
         <location filename="../src/ui/MainWindowExtraction.cpp" line="+1"/>
         <source>This archive does not support adding files.</source>
         <translation>This archive does not support adding files.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowExtraction.cpp" line="+13"/>
+        <location filename="../src/ui/MainWindowExtraction.cpp" line="+12"/>
         <source>Adding Files...</source>
         <translation>Adding Files...</translation>
     </message>
@@ -1679,7 +1738,7 @@ Use the Open button or drag a file here.</translation>
         <translation>The archive is extracted to its own folder. You can change this behaviour later in Preferences → One-click Extract.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+212"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+211"/>
         <source>Select Files to Add</source>
         <translation>Select Files to Add</translation>
     </message>
@@ -1713,7 +1772,7 @@ This cannot be undone.</translation>
         <translation>Deleting Entries...</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+166"/>
         <source>Archive closed</source>
         <translation>Archive closed</translation>
     </message>
@@ -1723,13 +1782,13 @@ This cannot be undone.</translation>
         <translation>About QArchiver</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="+438"/>
+        <location filename="../src/ui/MainWindow.cpp" line="+439"/>
         <source>Extracted to %1</source>
         <translation>Extracted to %1</translation>
     </message>
     <message>
         <location line="+24"/>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="+9"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="+16"/>
         <source>Test Archive</source>
         <translation>Test Archive</translation>
     </message>
@@ -1739,7 +1798,7 @@ This cannot be undone.</translation>
         <translation>The archive test completed successfully. No errors were found.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="-27"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="-34"/>
         <source>Extract Selected...</source>
         <translation>Extract Selected...</translation>
     </message>
@@ -1760,7 +1819,7 @@ This cannot be undone.</translation>
         <translation>All Files</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="-419"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-494"/>
         <source>Download the official 7-Zip command-line tool from https://www.7-zip.org/download.html and place 7z.exe together with the matching 7z.dll in:
 %1
 
@@ -1811,7 +1870,7 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="-73"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="-79"/>
         <source>Back</source>
         <translation>Back</translation>
     </message>
@@ -1831,7 +1890,7 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
         <translation>Compress</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+44"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+46"/>
         <location filename="../src/ui/MainWindowMenu.cpp" line="+2"/>
         <source>Create a new archive (Ctrl+N)</source>
         <translation>Create a new archive (Ctrl+N)</translation>
@@ -1857,7 +1916,7 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="+26"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="+33"/>
         <source>Properties</source>
         <translation>Properties</translation>
     </message>
@@ -1877,7 +1936,18 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
         <translation>Delete</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="-14"/>
+        <source>Rename...</source>
+        <translation>Rename...</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Rename the selected entry</source>
+        <translation>Rename the selected entry</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Close the current archive</source>
         <translation>Close the current archive</translation>
     </message>
@@ -1897,7 +1967,7 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
         <translation>&amp;Actions</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>&amp;Tools</source>
         <translation>&amp;Tools</translation>
     </message>
@@ -1912,8 +1982,8 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
         <translation>&amp;Help</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="-150"/>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="-582"/>
+        <location filename="../src/ui/MainWindow.cpp" line="-151"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="-575"/>
         <location line="+91"/>
         <source>No archive open</source>
         <translation>No archive open</translation>
@@ -1940,7 +2010,7 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
         <translation>%1 files, %2 folders (%3)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowExtraction.cpp" line="-349"/>
+        <location filename="../src/ui/MainWindowExtraction.cpp" line="-348"/>
         <source>What would you like to select?</source>
         <translation>What would you like to select?</translation>
     </message>
@@ -1965,7 +2035,7 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
         <translation>All Files (*)</translation>
     </message>
     <message>
-        <location line="+237"/>
+        <location line="+236"/>
         <source>Close QArchiver after one-click extraction finishes?</source>
         <translation>Close QArchiver after one-click extraction finishes?</translation>
     </message>
@@ -2012,8 +2082,8 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
     </message>
     <message>
         <location line="+49"/>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="-190"/>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="+542"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="-197"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="+549"/>
         <source>Copy</source>
         <translation>Copy</translation>
     </message>
@@ -2035,22 +2105,55 @@ QArchiver uses 7-Zip as the fallback backend for archive formats and operations 
         <translation>The clipboard does not contain archive entries</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+30"/>
         <source>Pasting Files...</source>
         <translation>Pasting Files...</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+58"/>
+        <location line="+19"/>
+        <location line="+10"/>
+        <location line="+19"/>
+        <source>Rename Entry</source>
+        <translation>Rename Entry</translation>
+    </message>
+    <message>
+        <location line="-47"/>
+        <source>This archive does not support renaming entries.</source>
+        <translation>This archive does not support renaming entries.</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>New name:</source>
+        <translation>New name:</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Please enter a valid name without path separators.</source>
+        <translation>Please enter a valid name without path separators.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>An entry with that name already exists.</source>
+        <translation>An entry with that name already exists.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Renaming Entry...</source>
+        <translation>Renaming Entry...</translation>
+    </message>
+    <message>
+        <location line="+23"/>
         <source>The layout can only be switched while no archive operation is running. The previous layout was kept.</source>
         <translation>The layout can only be switched while no archive operation is running. The previous layout was kept.</translation>
     </message>
     <message>
         <location line="+78"/>
-        <source>&lt;h3&gt;QArchiver (小Q解压)&lt;/h3&gt;&lt;p&gt;A lightweight Qt-based archive manager for Linux and Windows.&lt;/p&gt;&lt;p&gt;The modern interface follows HaoZip: flat toolbar, folder and details panes, one-click extraction and the classic layout in Preferences. No ads, no bundled security scanners.&lt;/p&gt;&lt;p&gt;Supports: tar, tar.gz, tar.xz, tar.bz2, zip, 7z, rar, gz, bz2, xz&lt;/p&gt;&lt;p&gt;Version: %1&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;QArchiver (小Q解压)&lt;/h3&gt;&lt;p&gt;A lightweight Qt-based archive manager for Linux and Windows.&lt;/p&gt;&lt;p&gt;The modern interface follows HaoZip: flat toolbar, folder and details panes, one-click extraction and the classic layout in Preferences. No ads, no bundled security scanners.&lt;/p&gt;&lt;p&gt;Supports: tar, tar.gz, tar.xz, tar.bz2, zip, 7z, rar, gz, bz2, xz&lt;/p&gt;&lt;p&gt;Version: %1&lt;/p&gt;</translation>
+        <source>&lt;h3&gt;QArchiver (小Q解压)&lt;/h3&gt;&lt;p&gt;A lightweight Qt-based archive manager for Linux and Windows.&lt;/p&gt;&lt;p&gt;The modern interface follows HaoZip: flat toolbar, folder and details panes, one-click extraction and the classic layout in Preferences. No ads, no bundled security scanners.&lt;/p&gt;&lt;p&gt;Supports: tar, tar.gz, tar.xz, tar.bz2, tar.zst, zip, 7z, rar, gz, bz2, xz, zst&lt;/p&gt;&lt;p&gt;Version: %1&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;QArchiver (小Q解压)&lt;/h3&gt;&lt;p&gt;A lightweight Qt-based archive manager for Linux and Windows.&lt;/p&gt;&lt;p&gt;The modern interface follows HaoZip: flat toolbar, folder and details panes, one-click extraction and the classic layout in Preferences. No ads, no bundled security scanners.&lt;/p&gt;&lt;p&gt;Supports: tar, tar.gz, tar.xz, tar.bz2, tar.zst, zip, 7z, rar, gz, bz2, xz, zst&lt;/p&gt;&lt;p&gt;Version: %1&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="+127"/>
+        <location filename="../src/ui/MainWindow.cpp" line="+128"/>
         <source>Opening %1...</source>
         <translation>Opening %1...</translation>
     </message>
@@ -2198,7 +2301,7 @@ Please drop them onto a file manager, the desktop, or another application.</tran
         <translation>The target application does not accept file drops.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="-247"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-320"/>
         <location filename="../src/ui/MainWindowDragOut.cpp" line="-121"/>
         <source>Too many failed password attempts.</source>
         <translation>Too many failed password attempts.</translation>
@@ -2220,7 +2323,7 @@ Please drop them onto a file manager, the desktop, or another application.</tran
         <translation>Files are ready. Drag the selection again to copy them out.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="-192"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="-194"/>
         <source>System 7-Zip Fallback</source>
         <translation>System 7-Zip Fallback</translation>
     </message>
@@ -2261,7 +2364,7 @@ For a self-contained installation, download the official 7-Zip command-line tool
         <translation>No 7-Zip Fallback</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="+118"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="+124"/>
         <source>Start Page</source>
         <translation>Start Page</translation>
     </message>
@@ -2271,12 +2374,12 @@ For a self-contained installation, download the official 7-Zip command-line tool
         <translation>Browse Local Files...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+44"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+46"/>
         <source>Compress the selected items (Ctrl+N)</source>
         <translation>Compress the selected items (Ctrl+N)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowNavigation.cpp" line="-604"/>
+        <location filename="../src/ui/MainWindowNavigation.cpp" line="-611"/>
         <source>Local folder · %1</source>
         <translation>Local folder · %1</translation>
     </message>
@@ -2481,7 +2584,7 @@ Overwrite it?</translation>
         <translation>Descending</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="+41"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="+42"/>
         <source>File Associations...</source>
         <translation>File Associations...</translation>
     </message>
@@ -2537,12 +2640,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>The archive is busy. Open the file again and save it once the current operation has finished.</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowMenu.cpp" line="-153"/>
+        <location filename="../src/ui/MainWindowMenu.cpp" line="-154"/>
         <source>Check for Updates...</source>
         <translation>Check for Updates...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindowActions.cpp" line="+376"/>
+        <location filename="../src/ui/MainWindowActions.cpp" line="+449"/>
         <source>Update Available</source>
         <translation>Update Available</translation>
     </message>
@@ -2760,12 +2863,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
 <context>
     <name>PreferencesDialog</name>
     <message>
-        <location filename="../src/ui/dialogs/PreferencesDialog.cpp" line="+63"/>
+        <location filename="../src/ui/dialogs/PreferencesDialog.cpp" line="+64"/>
         <source>Preferences</source>
         <translation>Preferences</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>Zip</source>
         <translation>Zip</translation>
     </message>
@@ -2790,7 +2893,7 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Tar.gz</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+13"/>
         <source>Ask</source>
         <translation>Ask</translation>
     </message>
@@ -2805,12 +2908,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Never overwrite</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>Open destination after extraction</source>
         <translation>Open destination after extraction</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+61"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
@@ -2830,12 +2933,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Show a preparation dialog when a continuous-preview batch contains more than this many images. 0 shows it for every batch.</translation>
     </message>
     <message>
-        <location line="-64"/>
+        <location line="-69"/>
         <source>Follow symlinks when compressing</source>
         <translation>Follow symlinks when compressing</translation>
     </message>
     <message>
-        <location line="-16"/>
+        <location line="-18"/>
         <source>Preserve directory structure when extracting</source>
         <translation>Preserve directory structure when extracting</translation>
     </message>
@@ -2845,7 +2948,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Compression</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+5"/>
+        <source>Default compression &amp;level for new archives:</source>
+        <translation>Default compression &amp;level for new archives:</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Remember passwords for the session</source>
         <translation>Remember passwords for the session</translation>
     </message>
@@ -2855,12 +2963,17 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Passwords are kept in memory only and are never written to disk.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+10"/>
+        <source>zip, tar, 7z and gz/bz2/xz archives are read inside the application. Archives that libarchive cannot open (encrypted 7z, split volumes, rar) automatically switch to the command line tools. zstd streams always use the built-in zstd library. The change applies to the next archive you open.</source>
+        <translation>zip, tar, 7z and gz/bz2/xz archives are read inside the application. Archives that libarchive cannot open (encrypted 7z, split volumes, rar) automatically switch to the command line tools. zstd streams always use the built-in zstd library. The change applies to the next archive you open.</translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Behaviour</source>
         <translation>Behaviour</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+52"/>
         <source>Next to the archive (recommended)</source>
         <translation>Next to the archive (recommended)</translation>
     </message>
@@ -2955,7 +3068,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Tree view</translation>
     </message>
     <message>
-        <location line="-1"/>
+        <location line="+251"/>
+        <source>Higher levels produce smaller archives but take longer; available levels depend on the selected format. This default applies to new archives only; modifying an existing archive keeps its settings or uses the format default.</source>
+        <translation>Higher levels produce smaller archives but take longer; available levels depend on the selected format. This default applies to new archives only; modifying an existing archive keeps its settings or uses the format default.</translation>
+    </message>
+    <message>
+        <location line="-252"/>
         <source>List view</source>
         <translation>List view</translation>
     </message>
@@ -3077,17 +3195,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>PNG images (*.png);;All images (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;All files (*)</translation>
     </message>
     <message>
-        <location line="-294"/>
+        <location line="-299"/>
         <source>Read archives with libarchive (no external process)</source>
         <translation>Read archives with libarchive (no external process)</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>zip, tar, 7z and gz/bz2/xz archives are read inside the application. Archives that libarchive cannot open (encrypted 7z, split volumes, rar) automatically switch to the command line tools. The change applies to the next archive you open.</source>
-        <translation>zip, tar, 7z and gz/bz2/xz archives are read inside the application. Archives that libarchive cannot open (encrypted 7z, split volumes, rar) automatically switch to the command line tools. The change applies to the next archive you open.</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+20"/>
         <source>Disabled by the QARCHIVER_NO_LIBARCHIVE environment variable.</source>
         <translation>Disabled by the QARCHIVER_NO_LIBARCHIVE environment variable.</translation>
     </message>
@@ -3097,22 +3210,17 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>This build was compiled without libarchive.</translation>
     </message>
     <message>
-        <location line="-38"/>
+        <location line="-41"/>
         <source>Default compression &amp;format:</source>
         <translation>Default compression &amp;format:</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Default compression &amp;level:</source>
-        <translation>Default compression &amp;level:</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+4"/>
         <source>&amp;Overwrite policy:</source>
         <translation>&amp;Overwrite policy:</translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+211"/>
         <source>How the toolbar buttons show text and icons.</source>
         <translation>How the toolbar buttons show text and icons.</translation>
     </message>
@@ -3232,12 +3340,12 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Cancel</translation>
     </message>
     <message>
-        <location line="-382"/>
+        <location line="-386"/>
         <source>Applies to the next archive you open; the currently open archive keeps the backend it started with.</source>
         <translation>Applies to the next archive you open; the currently open archive keeps the backend it started with.</translation>
     </message>
     <message>
-        <location line="+343"/>
+        <location line="+347"/>
         <source>File Associations</source>
         <translation>File Associations</translation>
     </message>
@@ -3260,6 +3368,11 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <location line="+4"/>
         <source>When you open a file from the archive in the system application and save it there, QArchiver asks whether the change should be stored in the archive. Supported for zip, 7z and uncompressed tar archives.</source>
         <translation>When you open a file from the archive in the system application and save it there, QArchiver asks whether the change should be stored in the archive. Supported for zip, 7z and uncompressed tar archives.</translation>
+    </message>
+    <message>
+        <location line="+361"/>
+        <source>Tar only packages files without compression; no compression level applies.</source>
+        <translation>Tar only packages files without compression; no compression level applies.</translation>
     </message>
 </context>
 <context>
@@ -3384,7 +3497,7 @@ The archive is updated in place. Choosing &quot;Don&apos;t Save&quot; leaves it 
         <translation>Retrying with the command line backend...</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/PreferencesDialog.cpp" line="-156"/>
+        <location filename="../src/ui/dialogs/PreferencesDialog.cpp" line="-528"/>
         <source>Browse...</source>
         <translation>Browse...</translation>
     </message>
@@ -3454,7 +3567,7 @@ The file may be missing, or there may be no associated application, insufficient
 <context>
     <name>SevenZipBackend</name>
     <message>
-        <location filename="../src/backends/sevenzip/SevenZipBackend.cpp" line="+107"/>
+        <location filename="../src/backends/sevenzip/SevenZipBackend.cpp" line="+124"/>
         <source>File not found: %1</source>
         <translation>File not found: %1</translation>
     </message>
@@ -3474,23 +3587,25 @@ The file may be missing, or there may be no associated application, insufficient
         <location line="+128"/>
         <location line="+180"/>
         <location line="+137"/>
-        <location line="+137"/>
-        <location line="+71"/>
+        <location line="+153"/>
+        <location line="+92"/>
+        <location line="+93"/>
         <source>7z tool not found</source>
         <translation>7z tool not found</translation>
     </message>
     <message>
-        <location line="-617"/>
+        <location line="-747"/>
         <location line="+183"/>
         <location line="+193"/>
-        <location line="+138"/>
-        <location line="+83"/>
-        <location line="+35"/>
+        <location line="+153"/>
+        <location line="+93"/>
+        <location line="+104"/>
+        <location line="+36"/>
         <source>Operation cancelled</source>
         <translation>Operation cancelled</translation>
     </message>
     <message>
-        <location line="-628"/>
+        <location line="-758"/>
         <location line="+184"/>
         <location line="+192"/>
         <source>Failed to start 7z</source>
@@ -3499,31 +3614,33 @@ The file may be missing, or there may be no associated application, insufficient
     <message>
         <location line="-369"/>
         <location line="+197"/>
-        <location line="+436"/>
+        <location line="+566"/>
         <source>A required archive volume is missing</source>
         <translation>A required archive volume is missing</translation>
     </message>
     <message>
-        <location line="-608"/>
+        <location line="-738"/>
         <location line="+185"/>
-        <location line="+434"/>
+        <location line="+564"/>
         <source>Wrong password</source>
         <translation>Wrong password</translation>
     </message>
     <message>
-        <location line="-611"/>
+        <location line="-741"/>
         <source>List failed: %1</source>
         <translation>List failed: %1</translation>
     </message>
     <message>
         <location line="+55"/>
-        <location line="+384"/>
-        <location line="+92"/>
+        <location line="+390"/>
+        <location line="+102"/>
+        <location line="+76"/>
+        <location line="+5"/>
         <source>Blocked unsafe path: %1</source>
         <translation>Blocked unsafe path: %1</translation>
     </message>
     <message>
-        <location line="-446"/>
+        <location line="-543"/>
         <source>Could not prepare the selected files for extraction</source>
         <translation>Could not prepare the selected files for extraction</translation>
     </message>
@@ -3560,12 +3677,13 @@ The file may be missing, or there may be no associated application, insufficient
     <message>
         <location line="+7"/>
         <location line="+132"/>
-        <location line="+137"/>
+        <location line="+153"/>
+        <location line="+92"/>
         <source>This archive format is read-only</source>
         <translation>This archive format is read-only</translation>
     </message>
     <message>
-        <location line="-219"/>
+        <location line="-327"/>
         <source>Could not prepare the source files for compression</source>
         <translation>Could not prepare the source files for compression</translation>
     </message>
@@ -3585,7 +3703,7 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Cannot add files to a split archive</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+58"/>
         <source>Cannot create a temporary directory</source>
         <translation>Cannot create a temporary directory</translation>
     </message>
@@ -3601,7 +3719,14 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Could not prepare the source files for adding</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+11"/>
+        <location line="+93"/>
+        <location line="+104"/>
+        <source>Not enough free disk space to modify this archive</source>
+        <translation>Not enough free disk space to modify this archive</translation>
+    </message>
+    <message>
+        <location line="-175"/>
         <source>Add files failed: %1</source>
         <translation>Add files failed: %1</translation>
     </message>
@@ -3626,7 +3751,7 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Could not prepare the selected files for deletion</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+31"/>
         <source>Delete files failed: %1</source>
         <translation>Delete files failed: %1</translation>
     </message>
@@ -3636,7 +3761,33 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Files deleted from archive</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+12"/>
+        <source>Cannot rename entries in a split archive</source>
+        <translation>Cannot rename entries in a split archive</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Entries can only be renamed in place</source>
+        <translation>Entries can only be renamed in place</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Renaming entries with legacy filename encoding is not supported</source>
+        <translation>Renaming entries with legacy filename encoding is not supported</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+47"/>
+        <source>Entry renamed</source>
+        <translation>Entry renamed</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Rename entry failed: %1</source>
+        <translation>Rename entry failed: %1</translation>
+    </message>
+    <message>
+        <location line="+51"/>
         <source>Archive test failed</source>
         <translation>Archive test failed</translation>
     </message>
@@ -3647,7 +3798,7 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Archive integrity verified</translation>
     </message>
     <message>
-        <location line="-329"/>
+        <location line="-459"/>
         <source>Creating %1</source>
         <translation>Creating %1</translation>
     </message>
@@ -3678,7 +3829,7 @@ The file may be missing, or there may be no associated application, insufficient
 <context>
     <name>StreamBackend</name>
     <message>
-        <location filename="../src/backends/stream/StreamBackend.cpp" line="+95"/>
+        <location filename="../src/backends/stream/StreamBackend.cpp" line="+101"/>
         <source>File not found: %1</source>
         <translation>File not found: %1</translation>
     </message>
@@ -3689,32 +3840,36 @@ The file may be missing, or there may be no associated application, insufficient
     </message>
     <message>
         <location line="+13"/>
-        <location line="+23"/>
+        <location line="+87"/>
         <source>Archive not opened</source>
         <translation>Archive not opened</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+129"/>
-        <location line="+68"/>
+        <location line="+10"/>
+        <location line="+199"/>
+        <location line="+100"/>
         <source>7z tool not found</source>
         <translation>7z tool not found</translation>
     </message>
     <message>
-        <location line="-168"/>
-        <location line="+128"/>
-        <location line="+52"/>
+        <location line="-357"/>
+        <location line="+87"/>
+        <location line="+105"/>
+        <location line="+93"/>
+        <location line="+56"/>
+        <location line="+28"/>
         <source>Operation cancelled</source>
         <translation>Operation cancelled</translation>
     </message>
     <message>
-        <location line="-175"/>
-        <location line="+128"/>
+        <location line="-277"/>
+        <location line="+198"/>
         <source>Failed to start 7z</source>
         <translation>Failed to start 7z</translation>
     </message>
     <message>
-        <location line="-122"/>
+        <location line="-280"/>
+        <location line="+88"/>
         <source>Decompression failed (corrupted stream)</source>
         <translation>Decompression failed (corrupted stream)</translation>
     </message>
@@ -3724,22 +3879,25 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>The stream did not contain any file</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="-76"/>
+        <location line="+106"/>
         <source>Failed to move extracted file to %1</source>
         <translation>Failed to move extracted file to %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-121"/>
+        <location line="+21"/>
+        <location line="+107"/>
         <source>Decompression completed</source>
         <translation>Decompression completed</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+101"/>
         <source>This format cannot be created here</source>
         <translation>This format cannot be created here</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-27"/>
         <source>A pure compression stream can contain exactly one file.</source>
         <translation>A pure compression stream can contain exactly one file.</translation>
     </message>
@@ -3754,7 +3912,8 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>No archive name specified</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="-37"/>
+        <location line="+98"/>
         <source>Compression failed: %1</source>
         <translation>Compression failed: %1</translation>
     </message>
@@ -3764,12 +3923,28 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Compression did not produce an output file</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-86"/>
+        <location line="+91"/>
         <source>Compression completed</source>
         <translation>Compression completed</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-147"/>
+        <source>Cannot create target directory: %1</source>
+        <translation>Cannot create target directory: %1</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Cannot create a temporary file next to the target</source>
+        <translation>Cannot create a temporary file next to the target</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Failed to move compressed file to %1</source>
+        <translation>Failed to move compressed file to %1</translation>
+    </message>
+    <message>
+        <location line="+103"/>
         <source>Cannot add files to a pure compression stream</source>
         <translation>Cannot add files to a pure compression stream</translation>
     </message>
@@ -3779,12 +3954,19 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Cannot delete files from a pure compression stream</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+6"/>
+        <source>Cannot rename entries in a pure compression stream</source>
+        <translation>Cannot rename entries in a pure compression stream</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <location line="+27"/>
         <source>Stream test failed</source>
         <translation>Stream test failed</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-23"/>
+        <location line="+26"/>
         <source>Stream integrity verified</source>
         <translation>Stream integrity verified</translation>
     </message>
@@ -3792,7 +3974,7 @@ The file may be missing, or there may be no associated application, insufficient
 <context>
     <name>TarBackend</name>
     <message>
-        <location filename="../src/backends/tar/TarBackend.cpp" line="+108"/>
+        <location filename="../src/backends/tar/TarBackend.cpp" line="+106"/>
         <source>File does not exist: %1</source>
         <translation>File does not exist: %1</translation>
     </message>
@@ -3802,20 +3984,21 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>File is not readable: %1</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+61"/>
         <location line="+155"/>
         <location line="+152"/>
-        <location line="+160"/>
-        <location line="+40"/>
-        <location line="+44"/>
-        <location line="+123"/>
-        <location line="+70"/>
-        <location line="+53"/>
+        <location line="+152"/>
+        <location line="+94"/>
+        <location line="+45"/>
+        <location line="+133"/>
+        <location line="+81"/>
+        <location line="+89"/>
+        <location line="+54"/>
         <source>Failed to start 7z</source>
         <translation>Failed to start 7z</translation>
     </message>
     <message>
-        <location line="-786"/>
+        <location line="-944"/>
         <source>The compressed stream does not contain a tar archive</source>
         <translation>The compressed stream does not contain a tar archive</translation>
     </message>
@@ -3835,35 +4018,44 @@ The file may be missing, or there may be no associated application, insufficient
         <location line="+39"/>
         <location line="+76"/>
         <location line="+75"/>
-        <location line="+161"/>
+        <location line="+153"/>
         <location line="+42"/>
-        <location line="+41"/>
-        <location line="+124"/>
-        <location line="+70"/>
-        <location line="+31"/>
+        <location line="+54"/>
+        <location line="+42"/>
+        <location line="+133"/>
+        <location line="+81"/>
+        <location line="+89"/>
+        <location line="+33"/>
         <location line="+22"/>
         <source>Operation cancelled</source>
         <translation>Operation cancelled</translation>
     </message>
     <message>
-        <location line="-697"/>
+        <location line="-855"/>
         <location line="+109"/>
-        <location line="+152"/>
-        <location line="+219"/>
-        <location line="+120"/>
-        <location line="+65"/>
+        <location line="+144"/>
+        <location line="+274"/>
+        <location line="+131"/>
+        <location line="+80"/>
+        <location line="+85"/>
         <source>7z tool not found</source>
         <translation>7z tool not found</translation>
     </message>
     <message>
-        <location line="-695"/>
-        <location line="+363"/>
-        <location line="+169"/>
+        <location line="-964"/>
+        <location line="+111"/>
+        <location line="+355"/>
+        <location line="+224"/>
         <source>Cannot create a temporary directory</source>
         <translation>Cannot create a temporary directory</translation>
     </message>
     <message>
-        <location line="-475"/>
+        <location line="-672"/>
+        <source>Decompression failed (corrupted stream): %1</source>
+        <translation>Decompression failed (corrupted stream): %1</translation>
+    </message>
+    <message>
+        <location line="+150"/>
         <location line="+113"/>
         <source>Failed to open the compressed tar stream</source>
         <translation>Failed to open the compressed tar stream</translation>
@@ -3875,13 +4067,15 @@ The file may be missing, or there may be no associated application, insufficient
     </message>
     <message>
         <location line="+46"/>
-        <location line="+414"/>
-        <location line="+84"/>
+        <location line="+461"/>
+        <location line="+95"/>
+        <location line="+79"/>
+        <location line="+5"/>
         <source>Blocked unsafe path: %1</source>
         <translation>Blocked unsafe path: %1</translation>
     </message>
     <message>
-        <location line="-453"/>
+        <location line="-595"/>
         <source>Could not prepare the selected files for extraction</source>
         <translation>Could not prepare the selected files for extraction</translation>
     </message>
@@ -3911,35 +4105,41 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Extraction completed</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>The bundled 7-Zip can read .tar.zst but cannot create it. Use tar.gz/tar.xz/tar.bz2 for creation.</source>
-        <translation>The bundled 7-Zip can read .tar.zst but cannot create it. Use tar.gz/tar.xz/tar.bz2 for creation.</translation>
-    </message>
-    <message>
         <location line="+13"/>
         <source>tar does not support encryption; use 7z or zip instead</source>
         <translation>tar does not support encryption; use 7z or zip instead</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+271"/>
+        <location line="+326"/>
         <source>No source files selected</source>
         <translation>No source files selected</translation>
     </message>
     <message>
-        <location line="-221"/>
+        <location line="-276"/>
         <source>Could not prepare the source files for compression</source>
         <translation>Could not prepare the source files for compression</translation>
     </message>
     <message>
         <location line="+55"/>
-        <location line="+38"/>
-        <location line="+47"/>
+        <location line="+39"/>
+        <location line="+53"/>
+        <location line="+48"/>
         <source>Compression failed: %1</source>
         <translation>Compression failed: %1</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-128"/>
+        <source>Cannot create a temporary file next to the target</source>
+        <translation>Cannot create a temporary file next to the target</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Failed to move compressed file to %1</source>
+        <translation>Failed to move compressed file to %1</translation>
+    </message>
+    <message>
+        <location line="+95"/>
         <source>Archive created: %1</source>
         <translation>Archive created: %1</translation>
     </message>
@@ -3955,7 +4155,14 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Could not prepare the source files for adding</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+11"/>
+        <location line="+81"/>
+        <location line="+89"/>
+        <source>Not enough free disk space to modify this archive</source>
+        <translation>Not enough free disk space to modify this archive</translation>
+    </message>
+    <message>
+        <location line="-148"/>
         <source>Add files failed: %1</source>
         <translation>Add files failed: %1</translation>
     </message>
@@ -3980,7 +4187,7 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Could not prepare the selected files for deletion</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+31"/>
         <source>Delete files failed: %1</source>
         <translation>Delete files failed: %1</translation>
     </message>
@@ -3990,7 +4197,33 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Files deleted from archive</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+7"/>
+        <source>Cannot rename entries in compressed tar archives</source>
+        <translation>Cannot rename entries in compressed tar archives</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Entries can only be renamed in place</source>
+        <translation>Entries can only be renamed in place</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Renaming entries with legacy filename encoding is not supported</source>
+        <translation>Renaming entries with legacy filename encoding is not supported</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+37"/>
+        <source>Entry renamed</source>
+        <translation>Entry renamed</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Rename entry failed: %1</source>
+        <translation>Rename entry failed: %1</translation>
+    </message>
+    <message>
+        <location line="+28"/>
         <location line="+25"/>
         <source>Archive test failed (corrupted)</source>
         <translation>Archive test failed (corrupted)</translation>
@@ -4001,7 +4234,7 @@ The file may be missing, or there may be no associated application, insufficient
         <translation>Archive integrity verified</translation>
     </message>
     <message>
-        <location line="-123"/>
+        <location line="-223"/>
         <source>Changes saved to the archive</source>
         <translation>Changes saved to the archive</translation>
     </message>

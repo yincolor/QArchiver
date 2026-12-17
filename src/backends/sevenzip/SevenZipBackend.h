@@ -21,6 +21,7 @@ public:
     void compress(const CompressOptions &options) override;
     void addFiles(const AddFilesOptions &options) override;
     void deleteFiles(const DeleteFilesOptions &options) override;
+    void renameEntry(const RenameEntryOptions &options) override;
     void testArchive(const TestOptions &options = {}) override;
     void closeArchive() override;
 
@@ -37,6 +38,9 @@ protected:
     bool isSplitArchive() const;
     QString targetPath() const;
     int validateLevel(int level) const;
+    // 0 when every file entry is stored/uncompressed, -1 when unknown.
+    // 所有文件条目均为仅存储时返回 0，无法判断时返回 -1。
+    int detectExistingCompressionLevel() const;
     void appendPassword(QStringList &args, const QString &password) const;
     // Package payloads (cpio) may contain internal hard links whose 7-Zip
     // path check refuses; subclasses can tolerate that single warning.

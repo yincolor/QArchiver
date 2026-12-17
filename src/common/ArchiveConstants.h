@@ -24,8 +24,8 @@ enum class ArchiveFormat {
     Xz,         // Pure .xz stream
     // New read-only formats are appended to keep persisted integer values stable.
     // 新增只读格式追加在末尾，保持已持久化的整数值不变。
-    TarZst,     // .tar.zst / .tzst (read-only via 7-Zip)
-    Zstd,       // Pure .zst stream (read-only via 7-Zip)
+    TarZst,     // .tar.zst / .tzst (built-in zstd + 7-Zip tar)
+    Zstd,       // Pure .zst stream (built-in zstd)
     Iso,        // .iso disc image (read-only: ISO9660 / UDF)
     Deb,        // .deb Debian package (read-only, transparent payload view)
     Rpm,        // .rpm RPM package (read-only, payload view)
@@ -105,9 +105,7 @@ inline bool isReadOnlyFormat(ArchiveFormat fmt)
         || fmt == ArchiveFormat::Cpio
         || fmt == ArchiveFormat::Cab
         || fmt == ArchiveFormat::Ar
-        || fmt == ArchiveFormat::Lzh
-        || fmt == ArchiveFormat::TarZst
-        || fmt == ArchiveFormat::Zstd;
+        || fmt == ArchiveFormat::Lzh;
 }
 
 // Check whether a format is a RAR variant / 判断是否为 RAR 系列格式

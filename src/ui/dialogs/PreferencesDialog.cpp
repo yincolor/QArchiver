@@ -33,6 +33,7 @@
 #include "core/ArchiveManager.h"
 #include "ui/background/BackgroundImage.h"
 #include "ui/icons/IconUtils.h"
+#include "ui/widgets/CompressionLevelCombo.h"
 #include "utils/SevenZipTool.h"
 #include "ui/theme/ThemeManager.h"
 
@@ -92,6 +93,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
     {
         auto &settings = AppSettings::instance();
         m_defaultFormatCombo = new QComboBox(generalPage);
+        m_defaultFormatCombo->setObjectName(QStringLiteral("PrefsFormatCombo"));
         m_defaultFormatCombo->addItem(tr("Zip"), static_cast<int>(ArchiveFormat::Zip));
         m_defaultFormatCombo->addItem(tr("7z"), static_cast<int>(ArchiveFormat::SevenZip));
         if (RarBackend::isCreateAvailable()) {
@@ -103,9 +105,12 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
             static_cast<int>(settings.defaultCompressFormat()));
         m_defaultFormatCombo->setCurrentIndex(formatIndex >= 0 ? formatIndex : 0);
 
-        m_defaultLevelSpin = new QSpinBox(generalPage);
-        m_defaultLevelSpin->setRange(0, 9);
-        m_defaultLevelSpin->setValue(settings.defaultCompressionLevel());
+        m_defaultLevelCombo = new CompressionLevelCombo(generalPage);
+        m_defaultLevelCombo->setObjectName(QStringLiteral("PrefsLevelCombo"));
+        m_defaultLevelCombo->setLevel(settings.defaultCompressionLevel());
+        m_defaultLevelCombo->setFormat(static_cast<ArchiveFormat>(
+            m_defaultFormatCombo->currentData().toInt()));
+        m_defaultLevelHint = hintLabel(QString(), generalPage);
 
         m_overwriteCombo = new QComboBox(generalPage);
         m_overwriteCombo->addItem(tr("Ask"), static_cast<int>(OverwritePolicy::Ask));
@@ -124,7 +129,9 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
         compressionForm->setHorizontalSpacing(12);
         compressionForm->setVerticalSpacing(8);
         compressionForm->addRow(tr("Default compression &format:"), m_defaultFormatCombo);
-        compressionForm->addRow(tr("Default compression &level:"), m_defaultLevelSpin);
+        compressionForm->addRow(tr("Default compression &level for new archives:"),
+                                m_defaultLevelCombo);
+        compressionForm->addRow(QString(), m_defaultLevelHint);
         compressionForm->addRow(tr("&Overwrite policy:"), m_overwriteCombo);
         compressionForm->addRow(QString(), m_preservePathsCheck);
 
@@ -151,7 +158,8 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
                 tr("zip, tar, 7z and gz/bz2/xz archives are read inside the "
                    "application. Archives that libarchive cannot open (encrypted "
                    "7z, split volumes, rar) automatically switch to the command "
-                   "line tools. The change applies to the next archive you open."));
+                   "line tools. zstd streams always use the built-in zstd library. "
+                   "The change applies to the next archive you open."));
             m_libArchiveHint = hintLabel(
                 tr("Applies to the next archive you open; the currently open "
                    "archive keeps the backend it started with."), generalPage);
@@ -174,6 +182,10 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
         if (m_libArchiveHint) {
             behaviorLayout->addWidget(m_libArchiveHint);
         }
+
+        connect(m_defaultFormatCombo, &QComboBox::currentIndexChanged, this,
+                [this]() { updateCompressionLevelControls(); });
+        updateCompressionLevelControls();
 
         generalLayout->addWidget(compressionGroup);
         generalLayout->addWidget(behaviorGroup);
@@ -551,6 +563,26 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
     layout->addWidget(buttons);
 }
 
+void PreferencesDialog::updateCompressionLevelControls()
+{
+    if (!m_defaultFormatCombo || !m_defaultLevelCombo) {
+        return;
+    }
+    const ArchiveFormat fmt = static_cast<ArchiveFormat>(
+        m_defaultFormatCombo->currentData().toInt());
+    m_defaultLevelCombo->setFormat(fmt);
+    if (m_defaultLevelHint) {
+        m_defaultLevelHint->setText(
+            m_defaultLevelCombo->isLevelSupported()
+                ? tr("Higher levels produce smaller archives but take longer; "
+                     "available levels depend on the selected format. This default "
+                     "applies to new archives only; modifying an existing archive "
+                     "keeps its settings or uses the format default.")
+                : tr("Tar only packages files without compression; no "
+                     "compression level applies."));
+    }
+}
+
 void PreferencesDialog::updateLayoutVisibility()
 {
     // Options that only apply to one layout are hidden instead of disabled, so
@@ -625,7 +657,7 @@ void PreferencesDialog::saveSettings()
 
     s.setDefaultCompressFormat(
         static_cast<ArchiveFormat>(m_defaultFormatCombo->currentData().toInt()));
-    s.setDefaultCompressionLevel(m_defaultLevelSpin->value());
+    s.setDefaultCompressionLevel(m_defaultLevelCombo->level());
     s.setOverwritePolicy(
         static_cast<OverwritePolicy>(m_overwriteCombo->currentData().toInt()));
     s.setPreservePaths(m_preservePathsCheck->isChecked());

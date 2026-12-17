@@ -61,6 +61,19 @@ bool appendListFileArgs(ListFile &file, const QStringList &entries,
 // 只有成员名才是相关的。
 QByteArray sampleNameBytes(const QByteArray &rawOutput);
 
+// Best-effort free-space check before 7-Zip rewrites an archive to a temporary
+// file in the same directory.  The original archive stays untouched until the
+// temporary file is complete.
+// 7-Zip 在同目录写临时文件重写压缩包前做一次尽力而为的可用空间检查；
+// 临时文件完成前原压缩包保持不变。
+bool checkRewriteSpace(const QString &archivePath);
+
+// Remove 7-Zip's <archive>.tmp when the operation failed or was cancelled and
+// the temporary file did not exist before the operation started.
+// 操作失败或取消时，如果操作前不存在 <archive>.tmp，则清理遗留的临时文件。
+void cleanupTempArchive(const QString &archivePath, bool existedBefore);
+bool tempArchiveExists(const QString &archivePath);
+
 // 7-Zip on Linux writes legacy-codepage member names as raw bytes, so the
 // extracted tree can contain GBK/Big5/... filenames.  Rename them to UTF-8
 // bottom-up (children first, then the directory itself).  Windows is a no-op:

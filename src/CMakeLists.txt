@@ -120,6 +120,16 @@ install(FILES
     "${PROJECT_SOURCE_DIR}/LICENSE"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/${QARCHIVER_DOC_DIR}
 )
+install(FILES
+    "${PROJECT_SOURCE_DIR}/third_party/zstd/LICENSE"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/${QARCHIVER_DOC_DIR}
+    RENAME zstd-LICENSE.txt
+)
+install(FILES
+    "${PROJECT_SOURCE_DIR}/third_party/zstd/COPYING"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/${QARCHIVER_DOC_DIR}
+    RENAME zstd-COPYING.txt
+)
 
 qarchiver_configure_windows_deploy(QArchiver)
 

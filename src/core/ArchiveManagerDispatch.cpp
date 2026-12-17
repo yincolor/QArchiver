@@ -93,12 +93,12 @@ void ArchiveManager::connectBackend(ArchiveBackend *backend, quint64 generation)
                     }
 
                     // A read-only libarchive backend was reopened with the CLI
-                    // to replay add/delete.  Dispatch that write now; the UI is
-                    // still showing its progress dialog and will reload the list
-                    // when operationFinished arrives.
-                    // 为执行添加/删除而用命令行后端重新打开了只读的 libarchive
-                    // 后端。现在派发该写操作；界面仍显示进度对话框，并在
-                    // operationFinished 后重新列出内容。
+                    // to replay add/delete/rename.  Dispatch that write now; the
+                    // UI is still showing its progress dialog and will reload the
+                    // list when operationFinished arrives.
+                    // 为执行添加/删除/重命名而用命令行后端重新打开了只读的
+                    // libarchive 后端。现在派发该写操作；界面仍显示进度对话框，
+                    // 并在 operationFinished 后重新列出内容。
                     if (!std::holds_alternative<std::monostate>(
                             m_operation.writeAfterReopen)) {
                         auto write = std::move(m_operation.writeAfterReopen);
@@ -124,6 +124,16 @@ void ArchiveManager::connectBackend(ArchiveBackend *backend, quint64 generation)
                                         backend,
                                         [backend, options]() {
                                             backend->deleteFiles(options);
+                                        },
+                                        Qt::QueuedConnection);
+                                },
+                                [this, backend](const RenameEntryOptions &options) {
+                                    m_operation.pending = options;
+                                    m_operation.passwordRetries = 0;
+                                    return QMetaObject::invokeMethod(
+                                        backend,
+                                        [backend, options]() {
+                                            backend->renameEntry(options);
                                         },
                                         Qt::QueuedConnection);
                                 },

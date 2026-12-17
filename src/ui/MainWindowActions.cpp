@@ -39,6 +39,8 @@
 #include "utils/Logger.h"
 #include "utils/MimeTypeHelper.h"
 #include "utils/SevenZipTool.h"
+
+#include <QInputDialog>
 #include "ui/icons/MessageBoxUtils.h"
 #include "utils/FileUtils.h"
 #include "ui/icons/FileTypeHelper.h"
@@ -176,6 +178,8 @@ void MainWindow::updateActionsState()
                            && ArchiveClipboard::hasValidPayload());
     m_addAct->setEnabled(canModify && !busy);
     m_deleteAct->setEnabled(canModify && hasSelection && !busy);
+    m_renameAct->setEnabled(canModify && !busy
+                            && selectedEntryPaths().size() == 1);
     m_closeAct->setEnabled(hasArchive && !busy);
     m_prefsAct->setEnabled(!busy);
     m_aboutAct->setEnabled(true);
@@ -396,7 +400,6 @@ void MainWindow::onPasteEntries()
     options.sourceRoot = payload.stagingRoot;
     options.targetDir = targetDir;
     options.password = m_currentPassword;
-    options.compressionLevel = AppSettings::instance().defaultCompressionLevel();
     options.followSymlinks = AppSettings::instance().followSymlinks();
 
     m_currentOp = UiOp::Add;
@@ -448,6 +451,80 @@ void MainWindow::onDeleteSelected()
     m_currentOp = UiOp::Delete;
     showProgressDialog(tr("Deleting Entries..."));
     ArchiveManager::instance().deleteFiles(options);
+}
+
+void MainWindow::onRenameEntry()
+{
+    auto &manager = ArchiveManager::instance();
+    if (!manager.backend() || m_localBrowse || manager.isBusy()
+        || m_dragPrepareInProgress) {
+        return;
+    }
+    if (!manager.canModifyCurrentArchive()) {
+        QMessageBox::information(this, tr("Rename Entry"),
+                                 tr("This archive does not support renaming entries."));
+        return;
+    }
+    const QStringList paths = selectedEntryPaths();
+    if (paths.size() != 1) {
+        return;
+    }
+
+    QString oldPath = paths.first();
+    while (oldPath.size() > 1 && oldPath.endsWith(QLatin1Char('/'))) {
+        oldPath.chop(1);
+    }
+    const int slash = oldPath.lastIndexOf(QLatin1Char('/'));
+    const QString parent = slash >= 0 ? oldPath.left(slash + 1) : QString();
+    const QString oldName = slash >= 0 ? oldPath.mid(slash + 1) : oldPath;
+
+    bool ok = false;
+    const QString newName = QInputDialog::getText(
+        this, tr("Rename Entry"), tr("New name:"), QLineEdit::Normal,
+        oldName, &ok);
+    if (!ok) {
+        return;
+    }
+    if (newName.isEmpty() || newName == QLatin1String(".")
+        || newName == QLatin1String("..")
+        || newName.contains(QLatin1Char('/'))
+        || newName.contains(QLatin1Char('\\'))) {
+        MessageBoxUtils::showWarning(
+            this, tr("Rename Entry"),
+            tr("Please enter a valid name without path separators."));
+        return;
+    }
+    if (newName == oldName) {
+        return;
+    }
+
+    const QString newPath = parent + newName;
+    const QString normalizedNew = FileUtils::normalizeEntryPath(newPath);
+    for (const ArchiveEntry &entry : manager.entries()) {
+        QString existing = entry.path;
+        while (existing.size() > 1 && existing.endsWith(QLatin1Char('/'))) {
+            existing.chop(1);
+        }
+        if (existing == newPath
+            || FileUtils::normalizeEntryPath(existing) == normalizedNew
+            || existing.startsWith(newPath + QLatin1Char('/'))) {
+            MessageBoxUtils::showWarning(
+                this, tr("Rename Entry"),
+                tr("An entry with that name already exists."));
+            return;
+        }
+    }
+
+    RenameEntryOptions options;
+    options.archivePath = manager.currentPath();
+    options.oldPath = oldPath;
+    options.newPath = newPath;
+    options.password = m_currentPassword;
+
+    m_currentOp = UiOp::Rename;
+    showProgressDialog(tr("Renaming Entry..."));
+    manager.renameEntry(options);
+    updateActionsState();
 }
 
 void MainWindow::onPreferences()
@@ -551,7 +628,7 @@ void MainWindow::onAbout()
            "<p>The modern interface follows HaoZip: flat toolbar, folder and "
            "details panes, one-click extraction and the classic layout in "
            "Preferences. No ads, no bundled security scanners.</p>"
-           "<p>Supports: tar, tar.gz, tar.xz, tar.bz2, zip, 7z, rar, gz, bz2, xz</p>"
+           "<p>Supports: tar, tar.gz, tar.xz, tar.bz2, tar.zst, zip, 7z, rar, gz, bz2, xz, zst</p>"
            "<p>Version: %1</p>")
             .arg(QCoreApplication::applicationVersion()));
 }

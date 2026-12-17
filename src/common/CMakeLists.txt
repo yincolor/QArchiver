@@ -12,6 +12,8 @@ add_library(qarchiver_common STATIC
     ArchiveEntry.h
     ArchiveOptions.h
     ArchiveError.h
+    CompressionLevels.cpp
+    CompressionLevels.h
     FormatRegistry.cpp
     FormatRegistry.h
 )

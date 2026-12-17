@@ -61,7 +61,13 @@ struct AddFilesOptions {
     QString     archivePath;            // Existing archive path
     QStringList sourceFiles;            // Files/dirs to add
     QString     password;              // Original archive password (encrypted archives)
-    int         compressionLevel = 6;   // Compression level for new files
+    // -1 means: keep the existing archive's compression profile when it can
+    // be determined (e.g. an all-stored archive), otherwise let the format use
+    // its default parameters.  The user's "default level for new archives"
+    // preference is NOT applied to existing archives.
+    // -1 表示：能判断原压缩包压缩特征时沿用（例如全部为仅存储），否则使用格式
+    // 默认参数。偏好设置里的“新建压缩包默认级别”不会套用到已有压缩包。
+    int         compressionLevel = -1;
     bool        followSymlinks = false;
     bool        storeFullPath = false;
     // "Save an externally edited file back into the archive".
@@ -92,6 +98,14 @@ struct AddFilesOptions {
 struct DeleteFilesOptions {
     QString     archivePath;        // Existing archive path
     QStringList targetEntries;      // Entries to delete (relative paths)
+    QString     password;          // Original archive password (encrypted archives)
+};
+
+// Options for renameEntry() / renameEntry() 选项
+struct RenameEntryOptions {
+    QString     archivePath;        // Existing archive path
+    QString     oldPath;            // Current entry path (relative)
+    QString     newPath;            // New entry path; must stay in the same directory
     QString     password;          // Original archive password (encrypted archives)
 };
 

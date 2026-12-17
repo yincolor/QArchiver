@@ -3,15 +3,15 @@ cmake_minimum_required(VERSION 3.20)
 # QArchiver (小Q解压) is a Qt 6 desktop archive manager.
 # QArchiver（小Q解压）是一个基于 Qt 6 的桌面压缩包管理工具。
 project(QArchiver
-    VERSION 2.5.0
-    LANGUAGES CXX
+    VERSION 2.5.1
+    LANGUAGES C CXX
 )
 
 # Package/release revision shown to users and used for artifact names.  The
 # CMake project version stays numeric for compiler/resource metadata.
 # 包/发行修订号用于产物命名与界面版本；CMake 项目版本保持数字形式，
 # 供编译器与 Windows 资源使用。
-set(QARCHIVER_RELEASE_VERSION "2.5.0")
+set(QARCHIVER_RELEASE_VERSION "2.5.1")
 
 # Directory below ${CMAKE_INSTALL_DATADIR} that receives README/CHANGELOG/LICENSE
 # and the bundled 7-Zip license.  Debian packaging overrides this with the

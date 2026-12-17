@@ -76,6 +76,12 @@ void MainWindow::setupActions()
     connect(m_deleteAct, &QAction::triggered,
             this, &MainWindow::onDeleteSelected);
 
+    m_renameAct = new QAction(tr("Rename..."), this);
+    m_renameAct->setShortcut(QKeySequence(Qt::Key_F2));
+    m_renameAct->setToolTip(tr("Rename the selected entry"));
+    connect(m_renameAct, &QAction::triggered,
+            this, &MainWindow::onRenameEntry);
+
     m_closeAct = new QAction(tr("Close"), this);
     m_closeAct->setShortcut(QKeySequence::Close);
     m_closeAct->setToolTip(tr("Close the current archive"));
@@ -144,7 +150,7 @@ void MainWindow::applyActionIcons()
     for (QAction *action : {m_backAct, m_forwardAct, m_upAct,
                             m_openAct, m_newAct, m_extractAct, m_oneClickAct,
                             m_testAct, m_propertiesAct, m_copyAct, m_pasteAct,
-                            m_addAct, m_deleteAct, m_closeAct,
+                            m_addAct, m_deleteAct, m_renameAct, m_closeAct,
                             m_prefsAct, m_checkUpdatesAct, m_aboutAct, m_quitAct}) {
         if (!action) {
             continue;
@@ -226,6 +232,7 @@ void MainWindow::setupMenuBar()
     actionMenu->addSeparator();
     actionMenu->addAction(m_addAct);
     actionMenu->addAction(m_deleteAct);
+    actionMenu->addAction(m_renameAct);
     actionMenu->addSeparator();
     actionMenu->addAction(m_testAct);
     actionMenu->addAction(m_propertiesAct);

@@ -515,7 +515,8 @@ void MainWindow::onArchiveOpening(const QString &filePath)
     // so keep the current list usable if the write is cancelled or fails.
     // 普通打开会使当前列表失效；只读 libarchive 后端的添加/删除写回退会重新
     // 打开同一个压缩包，因此保留当前列表，写操作取消/失败时仍可使用。
-    if (m_currentOp != UiOp::Add && m_currentOp != UiOp::Delete) {
+    if (m_currentOp != UiOp::Add && m_currentOp != UiOp::Delete
+        && m_currentOp != UiOp::Rename) {
         m_listReady = false;
     }
     setBusyIndicatorVisible(true,
@@ -879,7 +880,8 @@ void MainWindow::onOperationFinished(bool success, const QString &msg)
     // 外部编辑文件的写回成功。
     finishExternalSave(true);
 
-    if (finishedOp == UiOp::Add || finishedOp == UiOp::Delete) {
+    if (finishedOp == UiOp::Add || finishedOp == UiOp::Delete
+        || finishedOp == UiOp::Rename) {
         ListOptions opts;
         if (!m_currentPassword.isEmpty()) {
             opts.password = m_currentPassword;

@@ -136,6 +136,7 @@ private slots:
     void onPasteEntries();
     void onAddFiles();
     void onDeleteSelected();
+    void onRenameEntry();
     void onPreferences();
     void onBenchmark();
     void onCloseArchive();
@@ -322,6 +323,7 @@ private:
     QAction *m_pasteAct = nullptr;
     QAction *m_addAct = nullptr;
     QAction *m_deleteAct = nullptr;
+    QAction *m_renameAct = nullptr;
     QAction *m_closeAct = nullptr;
     QAction *m_prefsAct = nullptr;
     QAction *m_checkUpdatesAct = nullptr;
@@ -393,7 +395,7 @@ private:
     bool m_dialogOnly = false;
     bool m_openAfterCompress = false;
 
-    enum class UiOp { None, Open, List, Extract, Compress, Add, Delete, Test };
+    enum class UiOp { None, Open, List, Extract, Compress, Add, Delete, Rename, Test };
     UiOp m_currentOp = UiOp::None;
 };
 

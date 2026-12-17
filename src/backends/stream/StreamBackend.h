@@ -7,8 +7,8 @@
 
 #include "backends/ArchiveBackend.h"
 
-// Read-only backend for pure .gz/.bz2/.xz streams (design doc 5.6.3).
-// 纯 .gz/.bz2/.xz 流的只读后端（设计文档 5.6.3）。
+// Backend for pure .gz/.bz2/.xz/.zst streams (design doc 5.6.3).
+// 纯 .gz/.bz2/.xz/.zst 流的后端（设计文档 5.6.3）。
 class StreamBackend : public ArchiveBackend {
     Q_OBJECT
 public:
@@ -21,6 +21,7 @@ public:
     void compress(const CompressOptions &options) override;
     void addFiles(const AddFilesOptions &options) override;
     void deleteFiles(const DeleteFilesOptions &options) override;
+    void renameEntry(const RenameEntryOptions &options) override;
     void testArchive(const TestOptions &options = {}) override;
     void closeArchive() override;
 
@@ -34,6 +35,8 @@ private:
     QString sevenZipPath() const;
     QString inferInternalName() const;
     qint64 queryUncompressedSize() const;
+    void extractZstd(const ExtractOptions &options);
+    void compressZstd(const CompressOptions &options);
 
     ArchiveFormat m_format;
     ArchiveEntry m_entry;

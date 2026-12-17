@@ -75,9 +75,12 @@ git push origin 2.4.1
   网格图标居中，长文件名自动换行显示，单元格高度按当前目录最长文件名动态调整
 - 解压：全部或选中条目、覆盖策略（询问/覆盖/跳过/重命名）、密码；自动识别
   GBK/GB18030/Big5/Shift-JIS 等非 UTF-8 文件名编码，无需手动指定
-- 压缩：7z / zip / tar / tar.gz / tar.bz2 / tar.xz / gz / bz2 / xz；系统安装 `rar` 时还可创建 RAR 及 RAR 分卷
-- 读取 `.tar.zst` / `.tzst` / `.zst`（只读）：libarchive 运行时支持 zstd 时优先进程内流式读取，
-  否则自动使用内置 7-Zip
+- 压缩：7z / zip / tar / tar.gz / tar.bz2 / tar.xz / tar.zst / gz / bz2 / xz / zst；
+  系统安装 `rar` 时还可创建 RAR 及 RAR 分卷
+- 创建、读取和校验 `.tar.zst` / `.tzst` / `.zst`：zstd 流处理完全由内置
+  zstd 1.5.7 静态源码在进程内完成（含流式压缩、解压、完整性与取消支持），
+  不受系统 libarchive / 7-Zip 的 zstd 能力差异影响；`.tar.zst` 的 tar 容器
+  仍由内置 7-Zip 处理
 - 读取 `.iso` 光盘镜像（ISO9660/Joliet/Rock Ridge 与 UDF，只读）：优先使用
   进程内 libarchive，UDF 镜像自动回退内置 7-Zip；文件关联与打开过滤器同步支持
 - 读取 `.cpio` / `.cab` / `.ar` / `.lzh` / `.lha`（只读）：libarchive 优先，
@@ -201,6 +204,7 @@ git push origin 2.4.1
 | 依赖 | 是否必需 | 说明 |
 | --- | --- | --- |
 | 7-Zip CLI | 已内置 | `third_party/7zip/`（Linux `7zzs`，Windows `7z.exe + 7z.dll`）随程序分发；负责 7z/zip/tar 读写、纯流解压和 RAR 读取 |
+| zstd 1.5.7 | 已内置 | 源码位于 `third_party/zstd/`（BSD-3-Clause），静态编译进程序；负责 `.zst` 与 `.tar.zst` 的 zstd 流压缩、解压和完整性校验 |
 | rar 命令 | 可选 | 系统安装后才会启用 RAR 创建与 RAR 分卷创建；可用 `QARCHIVER_RAR_PATH` 指定路径 |
 | libarchive13 | 启用 libarchive 时必需 | 程序加载的是构建时探测到的共享库 |
 | Qt SVG 运行库 | 必需 | `libqt6svg6`，用于渲染 SVG 缩略图；链接后由 `${shlibs:Depends}` 自动声明。Windows 由 `windeployqt` 部署 `Qt6Svg.dll` |
@@ -279,7 +283,7 @@ src/
 ├── app/        命令行解析与翻译安装
 ├── common/     格式后缀表、错误与基础数据结构（不依赖 Widgets）
 ├── utils/      子进程、路径、编码、7-Zip 定位、日志
-├── backends/   tar / sevenzip / rar / stream / libarchive
+├── backends/   tar / sevenzip / rar / stream / libarchive / zstd
 ├── core/       ArchiveManager、后端工厂、解压预检、压缩输出、设置
 └── ui/         MainWindow（按职责拆分）、模型、服务、主题、图标、对话框
 resources/      图标、主题字形与样式表（qrc 编译进可执行文件）
@@ -310,17 +314,21 @@ python3 tools/check_resources.py
 读取有两条路径：
 
 - **libarchive（默认）**：zip（含 ZipCrypto/AES）、明文 7z、tar / tar.gz /
-  tar.bz2 / tar.xz、单文件 gz / bz2 / xz / zst（运行时支持 zstd 过滤器时）、
-  iso、deb（`data.tar.*` 根视图 + `DEBIAN/` 控制信息）与 rpm（cpio 载荷）在进程内解析，不启动外部程序。
+  tar.bz2 / tar.xz、单文件 gz / bz2 / xz、iso、deb（`data.tar.*` 根视图 +
+  `DEBIAN/` 控制信息）与 rpm（cpio 载荷）在进程内解析，不启动外部程序。
   无法处理的情形（加密 7z、7z/zip 分卷、rar）会自动回退到命令行后端，
   并把待执行的操作重放一次。POSIX 平台解压时会恢复归档的 rwx 权限位（剥离
   setuid/setgid/sticky，符号链接不 chmod），Windows 保持平台自身的权限行为。
 - **命令行**：7z/zip/tar/gz/bz2/xz 由内置 7-Zip 读写，RAR 读取与 deb/rpm 的
   两阶段载荷解包由内置 7-Zip 完成，不再依赖系统 `tar` / `unrar` / `dpkg` / `rpm`。若系统安装了 `rar`，RAR 创建与分卷创建会使用该命令。
+- **内置 zstd**：`.zst` 与 `.tar.zst` 的 zstd 流始终由静态编译的 zstd 1.5.7
+  在进程内处理（不经过 libarchive 或 7-Zip 的 zstd 过滤器）；`.tar.zst` 的
+  内层 tar 容器操作仍由内置 7-Zip 完成。
   7-Zip 调用统一使用 `-sccUTF-8`、`--` 和 `-spd`，选中成员通过 UTF-8 或原始代码页
   listfile 传入，避免通配符、`@`、前导 `-` 和旧 ZIP 编码问题。
 
-写入（压缩、追加、删除、分卷）始终由命令行完成，libarchive 后端只读。
+写入（压缩、追加、删除、分卷）由命令行后端完成（`.zst` / `.tar.zst` 的 zstd
+流层由内置 zstd 库在进程内处理），libarchive 后端只读。
 对 zip / 7z / 未压缩 tar 执行“添加/删除”时，如果当前是只读的 libarchive 后端，
 程序会自动用命令行后端重新打开同一压缩包并重放操作，因此界面上仍可直接使用
 “添加/删除”；tar.gz/tar.xz/tar.bz2、RAR 与分卷格式仍不支持追加/删除。
@@ -396,6 +404,7 @@ QT_QPA_PLATFORM=offscreen ctest --output-on-failure   # 无显示环境
 测试覆盖：工具函数（路径规范化/穿越检测/大小溢出/符号链接目标）、CLI 后端、
 管理器（分派、取消、回退、打开失败保留当前包、危险符号链接决策）、
 libarchive 后端（往返、AES 密码、损坏检测、选择性解压、硬链接重建）、
+内置 zstd 往返与损坏检测（`.zst` / `.tar.zst`、级别映射、与系统 CLI 的互通）、
 偏好对话框与配置同步（连续看图阈值、最近文件上限）、RAR/RAR 分卷创建与
 旧分卷替换、兜底 7-Zip 的 `--help` 校验与 RAR Codecs 探测、图片同目录
 连续预览、一键解压目标规划（复合后缀/分卷首卷/已有目录避让）、SVG 缩略图
@@ -444,8 +453,10 @@ libarchive 后端（往返、AES 密码、损坏检测、选择性解压、硬�
 
 AGPL-3.0，见 `LICENSE`。程序运行期调用外部工具、并与 libarchive（BSD-2-Clause）
 链接；内置的 7-Zip 按 GNU LGPL（含 unRAR 限制）分发，许可证见
-`third_party/7zip/License.txt`，安装后位于 `share/doc/qarchiver/`（Debian
-包内为 `share/doc/yincolor.qarchiver/`）。
+`third_party/7zip/License.txt`；内置的 zstd 1.5.7 按 BSD-3-Clause（或 GPLv2）
+双许可分发，许可证见 `third_party/zstd/LICENSE` 与 `third_party/zstd/COPYING`。
+许可证安装后位于 `share/doc/qarchiver/`（Debian 包内为
+`share/doc/yincolor.qarchiver/`）。
 程序不再依赖非自由的 `unrar`；RAR 读取由内置 7-Zip 完成。
 RAR 创建是可选的，仅在用户系统已安装 `rar` 命令时启用，程序本身不分发该命令。
 

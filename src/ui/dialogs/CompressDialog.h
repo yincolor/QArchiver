@@ -12,6 +12,8 @@
 class QLineEdit;
 class QComboBox;
 class QSpinBox;
+class QLabel;
+class CompressionLevelCombo;
 class QCheckBox;
 class QPushButton;
 
@@ -37,7 +39,8 @@ private:
     QStringList m_sourceFiles;
     QLineEdit *m_targetEdit = nullptr;
     QComboBox *m_formatCombo = nullptr;
-    QSpinBox *m_levelSpin = nullptr;
+    CompressionLevelCombo *m_levelCombo = nullptr;
+    QLabel *m_levelHint = nullptr;
     QLineEdit *m_passwordEdit = nullptr;
     QCheckBox *m_encryptHeadersCheck = nullptr;
     QSpinBox *m_volumeSpin = nullptr;

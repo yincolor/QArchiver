@@ -23,7 +23,9 @@
 #include "backends/tar/TarBackend.h"
 #include "backends/sevenzip/ZipBackend.h"
 #include "backends/sevenzip/SevenZipUtils.h"
+#include "backends/zstd/ZstdCodec.h"
 #include "common/ArchiveOptions.h"
+#include "core/ArchiveBackendFactory.h"
 #include "common/FormatRegistry.h"
 #include "utils/EncodingDetector.h"
 #include "utils/FileUtils.h"
@@ -46,6 +48,7 @@ private slots:
     void tarCompressedRoundTrip();
     void tarCompressedCacheInvalidation();
     void tarAddDelete();
+    void renameAndModifyCompression();
     void tarStreamDetection();
     void tarDotPrefixAndNonAscii();
     void tarUnsafeSymlinkCleansTemporaryTree();
@@ -175,6 +178,30 @@ private:
                 result.message = msg;
             });
         backend.deleteFiles(options);
+        QObject::disconnect(finishedConnection);
+        QObject::disconnect(errorConnection);
+        return result;
+    }
+
+    static OperationResult renameEntry(ArchiveBackend &backend,
+                                       const RenameEntryOptions &options)
+    {
+        OperationResult result;
+        const auto finishedConnection = QObject::connect(
+            &backend, &ArchiveBackend::operationFinished,
+            &backend, [&result](bool ok, const QString &msg) {
+                result.finished = true;
+                result.success = ok;
+                result.message = msg;
+            });
+        const auto errorConnection = QObject::connect(
+            &backend, &ArchiveBackend::errorOccurred,
+            &backend, [&result](ArchiveErrorCode, const QString &msg) {
+                result.finished = true;
+                result.success = false;
+                result.message = msg;
+            });
+        backend.renameEntry(options);
         QObject::disconnect(finishedConnection);
         QObject::disconnect(errorConnection);
         return result;
@@ -443,6 +470,168 @@ void TestBackends::tarAddDelete()
 
 // Detect a renamed tar.gz stream and distinguish plain gzip.
 // 检测重命名后的 tar.gz 流，并区分普通 gzip。
+// Modifying an existing archive keeps a stored archive stored and supports
+// renaming a single entry for zip, 7z and plain tar.
+// 修改已有压缩包时保留仅存储压缩设置，并支持 zip、7z、普通 tar 单条目重命名。
+void TestBackends::renameAndModifyCompression()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString a = temp.filePath(QStringLiteral("a.txt"));
+    const QString b = temp.filePath(QStringLiteral("b.txt"));
+    const QString c = temp.filePath(QStringLiteral("c.txt"));
+    QVERIFY(writeFile(a, QByteArrayLiteral("alpha")));
+    QVERIFY(writeFile(b, QByteArrayLiteral("bravo")));
+    QVERIFY(writeFile(c, QByteArrayLiteral("charlie")));
+
+    // 7z: stored archive stays stored when a file is added with the default
+    // modification options, then rename one entry.
+    const QString sevenArchive = temp.filePath(QStringLiteral("modify.7z"));
+    {
+        SevenZipBackend writer;
+        CompressOptions options;
+        options.archivePath = sevenArchive;
+        options.sourceFiles = {a, b};
+        options.compressionLevel = 0;
+        const auto compressed = compress(writer, options);
+        QVERIFY2(compressed.finished && compressed.success,
+                 qPrintable(compressed.message));
+    }
+
+    SevenZipBackend modifier;
+    modifier.openArchive(sevenArchive);
+    bool listed = false;
+    const auto beforeAdd = list(modifier, &listed);
+    QVERIFY2(listed, "7z list before add failed");
+    QVERIFY(!beforeAdd.isEmpty());
+    for (const ArchiveEntry &entry : beforeAdd) {
+        if (!entry.isDir && !entry.isSymLink) {
+            QVERIFY2(entry.compressionMethod.compare(
+                         QStringLiteral("Copy"), Qt::CaseInsensitive) == 0
+                         || entry.compressionMethod.compare(
+                                QStringLiteral("Store"), Qt::CaseInsensitive) == 0,
+                     qPrintable(entry.compressionMethod));
+        }
+    }
+
+    AddFilesOptions addOptions;
+    addOptions.archivePath = sevenArchive;
+    addOptions.sourceFiles = {c};
+    const auto added = addFiles(modifier, addOptions);
+    QVERIFY2(added.finished && added.success, qPrintable(added.message));
+    modifier.closeArchive();
+
+    SevenZipBackend renamer;
+    renamer.openArchive(sevenArchive);
+    listed = false;
+    const auto afterAdd = list(renamer, &listed);
+    QVERIFY2(listed, "7z list after add failed");
+    bool foundAddedStored = false;
+    for (const ArchiveEntry &entry : afterAdd) {
+        if (entry.path == QStringLiteral("c.txt")) {
+            foundAddedStored = entry.compressionMethod.compare(
+                QStringLiteral("Copy"), Qt::CaseInsensitive) == 0
+                || entry.compressionMethod.compare(
+                       QStringLiteral("Store"), Qt::CaseInsensitive) == 0;
+        }
+    }
+    QVERIFY2(foundAddedStored, "added file did not keep the stored profile");
+
+    RenameEntryOptions renameOptions;
+    renameOptions.archivePath = sevenArchive;
+    renameOptions.oldPath = QStringLiteral("a.txt");
+    renameOptions.newPath = QStringLiteral("renamed.txt");
+    const auto renamed = renameEntry(renamer, renameOptions);
+    QVERIFY2(renamed.finished && renamed.success, qPrintable(renamed.message));
+    renamer.closeArchive();
+
+    SevenZipBackend verify;
+    verify.openArchive(sevenArchive);
+    listed = false;
+    const auto afterRename = list(verify, &listed);
+    QVERIFY2(listed, "7z list after rename failed");
+    bool foundRenamed = false;
+    for (const ArchiveEntry &entry : afterRename) {
+        QVERIFY(entry.path != QStringLiteral("a.txt"));
+        foundRenamed = foundRenamed || entry.path == QStringLiteral("renamed.txt");
+    }
+    QVERIFY(foundRenamed);
+
+    // zip rename
+    const QString zipArchive = temp.filePath(QStringLiteral("modify.zip"));
+    {
+        ZipBackend writer;
+        CompressOptions options;
+        options.archivePath = zipArchive;
+        options.sourceFiles = {a, b};
+        const auto compressed = compress(writer, options);
+        QVERIFY2(compressed.finished && compressed.success,
+                 qPrintable(compressed.message));
+    }
+    ZipBackend zipBackend;
+    zipBackend.openArchive(zipArchive);
+    listed = false;
+    QVERIFY(!list(zipBackend, &listed).isEmpty());
+    QVERIFY(listed);
+    renameOptions = RenameEntryOptions{};
+    renameOptions.archivePath = zipArchive;
+    renameOptions.oldPath = QStringLiteral("b.txt");
+    renameOptions.newPath = QStringLiteral("renamed-zip.txt");
+    const auto zipRenamed = renameEntry(zipBackend, renameOptions);
+    QVERIFY2(zipRenamed.finished && zipRenamed.success,
+             qPrintable(zipRenamed.message));
+    zipBackend.closeArchive();
+    ZipBackend zipVerify;
+    zipVerify.openArchive(zipArchive);
+    listed = false;
+    const auto zipEntries = list(zipVerify, &listed);
+    QVERIFY2(listed, "zip list after rename failed");
+    bool foundZipRenamed = false;
+    for (const ArchiveEntry &entry : zipEntries) {
+        QVERIFY(entry.path != QStringLiteral("b.txt"));
+        foundZipRenamed = foundZipRenamed
+            || entry.path == QStringLiteral("renamed-zip.txt");
+    }
+    QVERIFY(foundZipRenamed);
+
+    // plain tar rename
+    const QString tarArchive = temp.filePath(QStringLiteral("modify.tar"));
+    {
+        TarBackend writer(ArchiveFormat::Tar);
+        CompressOptions options;
+        options.archivePath = tarArchive;
+        options.sourceFiles = {a, b};
+        const auto compressed = compress(writer, options);
+        QVERIFY2(compressed.finished && compressed.success,
+                 qPrintable(compressed.message));
+    }
+    TarBackend tarBackend(ArchiveFormat::Tar);
+    tarBackend.openArchive(tarArchive);
+    listed = false;
+    QVERIFY(!list(tarBackend, &listed).isEmpty());
+    QVERIFY(listed);
+    renameOptions = RenameEntryOptions{};
+    renameOptions.archivePath = tarArchive;
+    renameOptions.oldPath = QStringLiteral("a.txt");
+    renameOptions.newPath = QStringLiteral("renamed-tar.txt");
+    const auto tarRenamed = renameEntry(tarBackend, renameOptions);
+    QVERIFY2(tarRenamed.finished && tarRenamed.success,
+             qPrintable(tarRenamed.message));
+    tarBackend.closeArchive();
+    TarBackend tarVerify(ArchiveFormat::Tar);
+    tarVerify.openArchive(tarArchive);
+    listed = false;
+    const auto tarEntries = list(tarVerify, &listed);
+    QVERIFY2(listed, "tar list after rename failed");
+    bool foundTarRenamed = false;
+    for (const ArchiveEntry &entry : tarEntries) {
+        QVERIFY(entry.path != QStringLiteral("a.txt"));
+        foundTarRenamed = foundTarRenamed
+            || entry.path == QStringLiteral("renamed-tar.txt");
+    }
+    QVERIFY(foundTarRenamed);
+}
+
 void TestBackends::tarStreamDetection()
 {
     QTemporaryDir temp;
@@ -1359,39 +1548,82 @@ void TestBackends::streamCompressRoundTrip()
     }
 }
 
-// Read tar.zst and pure .zst streams through the bundled 7-Zip backend.
-// The test skips when the system zstd CLI is unavailable (test fixture only).
-// 通过内置 7-Zip 读取 tar.zst 与纯 .zst；系统没有 zstd 命令时跳过
-// （仅用于生成测试输入）。
+// Built-in zstd: create/read/test pure .zst and .tar.zst without 7-Zip or
+// libarchive doing the zstd layer; verify optional CLI interoperability.
+// 内置 zstd：纯 .zst 与 .tar.zst 的创建/读取/校验完全由内置库处理 zstd 层；
+// 系统有 zstd 命令时额外验证与 CLI 的互通。
 void TestBackends::zstdStreams()
 {
-    const QString zstd = QStandardPaths::findExecutable(QStringLiteral("zstd"));
-    if (zstd.isEmpty()) {
-        QSKIP("system zstd is not available for the compatibility fixture");
-    }
+    // Plan A preset -> zstd level mapping.
+    QCOMPARE(ZstdCodec::mapCompressionLevel(1), 1);
+    QCOMPARE(ZstdCodec::mapCompressionLevel(3), 3);
+    QCOMPARE(ZstdCodec::mapCompressionLevel(6), 6);
+    QCOMPARE(ZstdCodec::mapCompressionLevel(7), 12);
+    QCOMPARE(ZstdCodec::mapCompressionLevel(9), 19);
 
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
-    const QString source = temp.filePath(QStringLiteral("zstd-source.txt"));
-    const QByteArray payload = QByteArrayLiteral("zstd backend payload");
+    const QString source = temp.filePath(QStringLiteral("stream-source.txt"));
+    QByteArray payload;
+    payload.reserve(300 * 1024);
+    for (int i = 0; payload.size() < 300 * 1024; ++i) {
+        payload += QStringLiteral("line %1: zstd built-in payload 0123456789\n")
+                       .arg(i).toUtf8();
+    }
     QVERIFY(writeFile(source, payload));
 
-    auto compressWithZstd = [&zstd](const QString &input,
-                                    const QString &output) {
-        QProcess process;
-        process.start(zstd, {QStringLiteral("-q"), QStringLiteral("-f"),
-                             input, QStringLiteral("-o"), output});
-        if (!process.waitForFinished(10000)) {
-            return false;
-        }
-        return process.exitStatus() == QProcess::NormalExit
-            && process.exitCode() == 0;
+    const auto runTest = [](ArchiveBackend &backend) {
+        OperationResult result;
+        const auto finished = QObject::connect(
+            &backend, &ArchiveBackend::operationFinished,
+            &backend, [&result](bool ok, const QString &message) {
+                result.finished = true;
+                result.success = ok;
+                result.message = message;
+            });
+        const auto error = QObject::connect(
+            &backend, &ArchiveBackend::errorOccurred,
+            &backend, [&result](ArchiveErrorCode, const QString &message) {
+                result.finished = true;
+                result.success = false;
+                result.message = message;
+            });
+        backend.testArchive();
+        QObject::disconnect(finished);
+        QObject::disconnect(error);
+        return result;
     };
 
-    // Pure .zst stream: one member, named after the source file.
-    const QString pureZst = temp.filePath(QStringLiteral("zstd-source.txt.zst"));
-    QVERIFY(compressWithZstd(source, pureZst));
+    // Pure .zst: create with StreamBackend + built-in zstd.
+    const QString pureZst = temp.filePath(QStringLiteral("stream-source.txt.zst"));
+    StreamBackend streamWriter(ArchiveFormat::Zstd);
+    CompressOptions streamCompress;
+    streamCompress.archivePath = pureZst;
+    streamCompress.sourceFiles = {source};
+    streamCompress.compressionLevel = 6;
+    const OperationResult streamCreated = compress(streamWriter, streamCompress);
+    QVERIFY2(streamCreated.finished && streamCreated.success,
+             qPrintable(streamCreated.message));
+    QVERIFY(QFileInfo(pureZst).size() > 0);
+    QCOMPARE(readBytes(pureZst).left(4),
+             QByteArray::fromHex("28b52ffd"));
     QCOMPARE(MimeTypeHelper::detect(pureZst), ArchiveFormat::Zstd);
+    QVERIFY(!ArchiveBackendFactory::usesLibArchiveForRead(
+        ArchiveFormat::Zstd, pureZst));
+
+    // Cancelling before the stream starts must leave an existing target intact.
+    const QString existingTarget = temp.filePath(QStringLiteral("existing.zst"));
+    QVERIFY(writeFile(existingTarget, QByteArrayLiteral("keep")));
+    StreamBackend cancelledWriter(ArchiveFormat::Zstd);
+    cancelledWriter.requestCancel();
+    CompressOptions cancelOptions;
+    cancelOptions.archivePath = existingTarget;
+    cancelOptions.sourceFiles = {source};
+    cancelOptions.compressionLevel = 6;
+    const OperationResult cancelled = compress(cancelledWriter, cancelOptions);
+    QVERIFY(cancelled.finished);
+    QVERIFY(!cancelled.success);
+    QCOMPARE(readBytes(existingTarget), QByteArrayLiteral("keep"));
 
     StreamBackend streamReader(ArchiveFormat::Zstd);
     streamReader.openArchive(pureZst);
@@ -1399,6 +1631,12 @@ void TestBackends::zstdStreams()
     const QList<ArchiveEntry> streamEntries = list(streamReader, &listed);
     QVERIFY2(listed, "zstd stream list failed");
     QCOMPARE(streamEntries.size(), 1);
+    QCOMPARE(streamEntries.first().path, QStringLiteral("stream-source.txt"));
+    QCOMPARE(streamEntries.first().size, static_cast<qint64>(payload.size()));
+
+    const OperationResult streamTested = runTest(streamReader);
+    QVERIFY2(streamTested.finished && streamTested.success,
+             qPrintable(streamTested.message));
 
     const QString streamDest = temp.filePath(QStringLiteral("zstd-out"));
     ExtractOptions streamOptions;
@@ -1407,33 +1645,42 @@ void TestBackends::zstdStreams()
     const OperationResult streamExtracted = extract(streamReader, streamOptions);
     QVERIFY2(streamExtracted.finished && streamExtracted.success,
              qPrintable(streamExtracted.message));
-    QCOMPARE(streamEntries.first().path, QStringLiteral("zstd-source.txt"));
-    QCOMPARE(readFile(QDir(streamDest).filePath("zstd-source.txt")),
-             QString::fromUtf8(payload));
+    QCOMPARE(readBytes(QDir(streamDest).filePath("stream-source.txt")), payload);
 
-    // Compressed tar: detect the compound suffix without probing, then list
-    // and extract the inner tar through TarBackend.
-    const QString innerTar = temp.filePath(QStringLiteral("zstd.tar"));
-    TarBackend tarWriter(ArchiveFormat::Tar);
+    // A truncated frame must fail verification/extraction as corrupted.
+    const QString corruptZst = temp.filePath(QStringLiteral("truncated.zst"));
+    QVERIFY(writeFile(corruptZst,
+                      readBytes(pureZst).left(QFileInfo(pureZst).size() / 2)));
+    StreamBackend corruptReader(ArchiveFormat::Zstd);
+    corruptReader.openArchive(corruptZst);
+    const OperationResult corruptTested = runTest(corruptReader);
+    QVERIFY(corruptTested.finished);
+    QVERIFY(!corruptTested.success);
+
+    // .tar.zst: inner tar via 7-Zip, outer zstd stream via built-in zstd.
+    const QString tarZst = temp.filePath(QStringLiteral("payload.tar.zst"));
+    TarBackend tarWriter(ArchiveFormat::TarZst);
     CompressOptions tarOptions;
-    tarOptions.archivePath = innerTar;
+    tarOptions.archivePath = tarZst;
     tarOptions.sourceFiles = {source};
+    tarOptions.compressionLevel = 7;
     const OperationResult tarCreated = compress(tarWriter, tarOptions);
     QVERIFY2(tarCreated.finished && tarCreated.success,
              qPrintable(tarCreated.message));
-
-    const QString tarZst = temp.filePath(QStringLiteral("zstd.tar.zst"));
-    QVERIFY(compressWithZstd(innerTar, tarZst));
     QCOMPARE(MimeTypeHelper::detect(tarZst), ArchiveFormat::TarZst);
+    QCOMPARE(readBytes(tarZst).left(4), QByteArray::fromHex("28b52ffd"));
+    QVERIFY(!ArchiveBackendFactory::usesLibArchiveForRead(
+        ArchiveFormat::TarZst, tarZst));
 
     TarBackend tarReader(ArchiveFormat::TarZst);
-    QVERIFY(tarReader.isReadOnly());
+    QVERIFY(!tarReader.isReadOnly());
+    QVERIFY(!tarReader.supportsAppend());
     tarReader.openArchive(tarZst);
     listed = false;
     const QList<ArchiveEntry> tarEntries = list(tarReader, &listed);
     QVERIFY2(listed, "tar.zst list failed");
     QCOMPARE(tarEntries.size(), 1);
-    QCOMPARE(tarEntries.first().path, QStringLiteral("zstd-source.txt"));
+    QCOMPARE(tarEntries.first().path, QStringLiteral("stream-source.txt"));
 
     const QString tarDest = temp.filePath(QStringLiteral("tar-zstd-out"));
     ExtractOptions tarExtractOptions;
@@ -1442,8 +1689,35 @@ void TestBackends::zstdStreams()
     const OperationResult tarExtracted = extract(tarReader, tarExtractOptions);
     QVERIFY2(tarExtracted.finished && tarExtracted.success,
              qPrintable(tarExtracted.message));
-    QCOMPARE(readFile(QDir(tarDest).filePath("zstd-source.txt")),
-             QString::fromUtf8(payload));
+    QCOMPARE(readBytes(QDir(tarDest).filePath("stream-source.txt")), payload);
+
+    const OperationResult tarTested = runTest(tarReader);
+    QVERIFY2(tarTested.finished && tarTested.success,
+             qPrintable(tarTested.message));
+
+    const QString corruptTarZst =
+        temp.filePath(QStringLiteral("truncated.tar.zst"));
+    QVERIFY(writeFile(corruptTarZst,
+                      readBytes(tarZst).left(QFileInfo(tarZst).size() / 2)));
+    TarBackend corruptTarReader(ArchiveFormat::TarZst);
+    corruptTarReader.openArchive(corruptTarZst);
+    const OperationResult corruptTarTested = runTest(corruptTarReader);
+    QVERIFY(corruptTarTested.finished);
+    QVERIFY(!corruptTarTested.success);
+
+    // Optional cross-check: the system zstd CLI can decode our output.
+    const QString zstd = QStandardPaths::findExecutable(QStringLiteral("zstd"));
+    if (!zstd.isEmpty()) {
+        for (const QString &archive : {pureZst, tarZst}) {
+            QProcess process;
+            process.start(zstd, {QStringLiteral("-q"), QStringLiteral("-t"),
+                                 archive});
+            QVERIFY(process.waitForFinished(10000));
+            QVERIFY2(process.exitStatus() == QProcess::NormalExit
+                         && process.exitCode() == 0,
+                     qPrintable(QString::fromUtf8(process.readAllStandardError())));
+        }
+    }
 }
 
 // Detect, list and extract an ISO9660/Joliet disc image (test_files/test.iso).

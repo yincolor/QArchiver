@@ -19,8 +19,10 @@ class ArchiveBackend;
 class ArchiveBackendFactory {
 public:
     // Backend for write operations and for formats without a libarchive path.
-    // Always uses the command line tools.
-    // 写操作以及没有 libarchive 路径的格式所使用的后端，始终使用命令行工具。
+    // Uses the command line backends; zstd streams are handled in-process by
+    // the built-in zstd library.
+    // 写操作以及没有 libarchive 路径的格式所使用的后端；zstd 流由内置 zstd
+    // 库在进程内处理。
     static ArchiveBackend *create(ArchiveFormat format);
 
     // Backend for reading an existing archive: libarchive when it is available

@@ -1154,6 +1154,13 @@ void LibArchiveBackend::deleteFiles(const DeleteFilesOptions &)
                        tr("Deleting files is not supported by the libarchive backend"));
 }
 
+void LibArchiveBackend::renameEntry(const RenameEntryOptions &)
+{
+    emit errorOccurred(
+        ArchiveErrorCode::OperationNotSupported,
+        tr("Renaming entries is not supported by the libarchive backend"));
+}
+
 void LibArchiveBackend::testArchive(const TestOptions &options)
 {
     if (!m_isOpen) {

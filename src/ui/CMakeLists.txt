@@ -94,6 +94,8 @@ add_library(qarchiver_ui STATIC
     widgets/WindowResizeBorders.h
     widgets/BreadcrumbPathBar.cpp
     widgets/BreadcrumbPathBar.h
+    widgets/CompressionLevelCombo.cpp
+    widgets/CompressionLevelCombo.h
     widgets/ArchiveFolderPane.cpp
     widgets/ArchiveFolderPane.h
     widgets/ArchiveGridView.cpp

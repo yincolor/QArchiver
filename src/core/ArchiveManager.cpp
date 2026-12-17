@@ -515,6 +515,36 @@ void ArchiveManager::deleteFiles(const DeleteFilesOptions &options)
     }
 }
 
+void ArchiveManager::renameEntry(const RenameEntryOptions &options)
+{
+    if (!m_backend) {
+        reportError(ArchiveErrorCode::Unknown, tr("No archive open"));
+        return;
+    }
+    if (!m_backend->supportsAppend()) {
+        if (canReopenForWrite()) {
+            LOG_INFO("ArchiveManager",
+                     "Rename requested on a read-only backend; reopening %s with the CLI backend",
+                     m_archivePath.toUtf8().constData());
+            m_operation.writeAfterReopen = options;
+            openArchive(m_archivePath, true);
+            return;
+        }
+        reportError(ArchiveErrorCode::OperationNotSupported,
+                    tr("This archive does not support renaming entries"));
+        return;
+    }
+
+    m_operation.pending = options;
+    m_operation.passwordRetries = 0;
+
+    if (!startOperation(m_backend, [options](ArchiveBackend *backend) {
+            backend->renameEntry(options);
+        })) {
+        clearPendingState();
+    }
+}
+
 void ArchiveManager::testArchive(const TestOptions &options)
 {
     if (!m_backend) {
@@ -608,6 +638,16 @@ void ArchiveManager::retryWithPassword(const QString &password)
         const DeleteFilesOptions opts = *options;
         if (!startOperation(m_backend, [opts](ArchiveBackend *backend) {
                 backend->deleteFiles(opts);
+            })) {
+            clearPendingState();
+        }
+        return;
+    }
+    if (auto *options = std::get_if<RenameEntryOptions>(&m_operation.pending)) {
+        options->password = password;
+        const RenameEntryOptions opts = *options;
+        if (!startOperation(m_backend, [opts](ArchiveBackend *backend) {
+                backend->renameEntry(opts);
             })) {
             clearPendingState();
         }

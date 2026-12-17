@@ -48,11 +48,10 @@ bool supportsLibArchiveRead(ArchiveFormat fmt)
         return true;
     case ArchiveFormat::TarZst:
     case ArchiveFormat::Zstd:
-        // Only route zstd through libarchive when its zstd filter is available
-        // at runtime; otherwise keep the bundled 7-Zip two-stage path.
-        // 仅当运行时 libarchive 支持 zstd 过滤器时才走进程内路径，
-        // 否则继续使用内置 7-Zip 两阶段解包。
-        return LibArchiveBackend::supportsZstd();
+        // Always use the built-in zstd backend so reading/creating zstd is
+        // identical regardless of the system libarchive/7-Zip capabilities.
+        // 始终使用内置 zstd 后端，使 zstd 读写不受系统 libarchive/7-Zip 影响。
+        return false;
     case ArchiveFormat::Deb:
     case ArchiveFormat::Rpm:
     case ArchiveFormat::Cpio:
