@@ -142,7 +142,9 @@ void TestOneClick::planNextToArchive()
     QVERIFY(!plan.options.openDestAfterFinish);
     QCOMPARE(plan.options.selectedFiles, QStringList{QStringLiteral("a.txt")});
     QVERIFY(!plan.closeAfter);
-    QVERIFY(!plan.openDestAfterFinish);
+    // One-click extraction reveals the extracted directory even when the
+    // generic "open destination" setting is off.
+    QVERIFY(plan.openDestAfterFinish);
 }
 
 void TestOneClick::planAvoidsExistingDestination()
@@ -192,7 +194,7 @@ void TestOneClick::planNamesSplitVolumeAfterFirstVolume()
     QVERIFY2(plan.ok, qPrintable(plan.errorMessage));
     QCOMPARE(plan.destination, temp.filePath(QStringLiteral("data")));
     QVERIFY(plan.closeAfter);
-    QVERIFY(!plan.openDestAfterFinish);
+    QVERIFY(plan.openDestAfterFinish);
 }
 
 QTEST_GUILESS_MAIN(TestOneClick)

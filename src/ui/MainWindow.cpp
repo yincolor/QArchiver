@@ -845,10 +845,22 @@ void MainWindow::onOperationFinished(bool success, const QString &msg)
         m_lastCompressTarget.clear();
     }
 
+    bool oneClickDestOpened = false;
     if (finishedOp == UiOp::Extract && m_oneClick.isActive()) {
         const bool closeAfter = m_oneClick.takeFinished();
         statusBar()->showMessage(
             tr("Extracted to %1").arg(m_lastExtractDest), 8000);
+
+        // One-click extraction always opens the extracted directory, even
+        // when "close after extraction" is enabled.
+        // 一键解压始终打开解压后的目录，即使同时开启了“解压后关闭”。
+        if (!m_lastExtractDest.isEmpty()) {
+            if (!QDesktopServices::openUrl(
+                    QUrl::fromLocalFile(m_lastExtractDest))) {
+                MessageBoxUtils::showOpenFailure(this, m_lastExtractDest);
+            }
+            oneClickDestOpened = true;
+        }
 
         if (closeAfter) {
             // Let the progress dialog disappear before closing the window.
@@ -864,7 +876,7 @@ void MainWindow::onOperationFinished(bool success, const QString &msg)
     }
 
     if (finishedOp == UiOp::Extract && m_openDestAfterExtract
-        && !m_lastExtractDest.isEmpty()) {
+        && !oneClickDestOpened && !m_lastExtractDest.isEmpty()) {
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(m_lastExtractDest))) {
             MessageBoxUtils::showOpenFailure(this, m_lastExtractDest);
         }

@@ -108,7 +108,9 @@ OneClickExtractController::Plan OneClickExtractController::plan(
     result.destination = destination;
     result.options = options;
     result.closeAfter = closeAfter;
-    result.openDestAfterFinish =
-        AppSettings::instance().openDestAfterFinish() && !closeAfter;
+    // One-click extraction always reveals the extracted directory, even when
+    // the option to close QArchiver afterwards is enabled.
+    // 一键解压完成后始终打开解压目录；即使开启了完成后关闭主窗口。
+    result.openDestAfterFinish = true;
     return result;
 }

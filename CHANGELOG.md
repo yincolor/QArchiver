@@ -3,6 +3,15 @@
 All notable changes to QArchiver (小Q解压) are documented here.
 格式参考 Keep a Changelog；版本号遵循 Semantic Versioning。
 
+## [2.5.2] - 2026-12-27
+
+作者：shenmo <shenmo@spark-app.store>
+
+### Changed / 变更
+
+- 一键解压完成后始终打开解压后的目录；即使开启“解压完成后关闭程序”，
+  也会先打开目录再退出。普通“解压到...”的“完成后打开目标目录”设置保持不变。
+
 ## [2.5.1] - 2026-12-17
 
 作者：shenmo <shenmo@spark-app.store>
@@ -446,6 +455,7 @@ All notable changes to QArchiver (小Q解压) are documented here.
 [2.4.0]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.0
 [2.4.1]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.1
 [2.5.1]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.1
+[2.5.2]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.2
 [2.5.0]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.0
 [2.4.3]: https://github.com/yincolor/QArchiver/releases/tag/v2.4.3
 [2.4.2]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.2
