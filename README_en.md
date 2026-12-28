@@ -208,7 +208,7 @@ Build-time (Debian/Ubuntu package names, available from Qt 6.4):
 
 | Dependency | Required | Notes |
 | --- | --- | --- |
-| Qt 6.4+ (Core / Gui / Widgets / Concurrent / Svg) | Required | `qt6-base-dev (>= 6.4)`, `qt6-svg-dev (>= 6.4)`; `Svg` provides `QSvgRenderer` for SVG thumbnails |
+| Qt 6.4+ (Core / Gui / Widgets / Concurrent / Network / Svg) | Required | `qt6-base-dev (>= 6.4)`, `qt6-svg-dev (>= 6.4)`; `Network` powers update checks and `Svg` provides `QSvgRenderer` for SVG thumbnails |
 | Qt LinguistTools (lupdate/lrelease) | Required | `qt6-tools-dev (>= 6.4)`, translations are compiled at build time |
 | CMake 3.20+, GCC 12+/Clang 15+ (C++20) | Required | |
 | libarchive 3.4+ (development headers) | Optional (enabled by default) | `libarchive-dev`; if missing, only a WARNING is shown and it automatically falls back to the pure command-line backend |
@@ -221,7 +221,9 @@ Runtime:
 | 7-Zip CLI | Bundled | `third_party/7zip/` (Linux `7zzs`, Windows `7z.exe + 7z.dll`) distributed with the program; handles 7z/zip/tar read/write, pure stream extraction, and RAR reading |
 | rar command | Optional | Enables RAR creation and RAR volume creation only when installed on the system; `QARCHIVER_RAR_PATH` can specify the path |
 | libarchive13 | Required when libarchive is enabled | The program loads the shared library detected at build time |
+| Qt Network runtime | Required | `libqt6network6`, used by the update checker; `${shlibs:Depends}` declares it automatically and `debian/control` pins it explicitly so minimal/APM conversion environments cannot omit it and fail at startup with `libQt6Network.so.6` missing |
 | Qt SVG runtime | Required | `libqt6svg6`, used to render SVG thumbnails; `${shlibs:Depends}` declares it automatically when linked. On Windows, `windeployqt` deploys `Qt6Svg.dll` |
+| qt6-wayland | Required on Wayland | Provides Qt's Wayland QPA platform plugin. The plugin is loaded dynamically so `dh_shlibdeps` does not add it automatically; without it, platforms that force Wayland (such as GXDE 25 and APM containers) exit during startup |
 | qt6-translations-l10n | Optional | Provides `qtbase_<lang>.qm` for localizing standard dialog buttons and file dialogs; if missing, the application's own text is still translated |
 
 At build time, the 7-Zip helper for the current architecture is copied next to the executable into the `7zip/`

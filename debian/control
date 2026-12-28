@@ -16,8 +16,9 @@ Homepage: https://github.com/yincolor/QArchiver
 
 Package: yincolor.qarchiver
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Recommends: qt6-translations-l10n,
+Depends: ${shlibs:Depends}, ${misc:Depends}, libqt6network6 (>= 6.4)
+Recommends: qt6-wayland,
+            qt6-translations-l10n,
             qt6-image-formats-plugins
 Suggests: rar
 Conflicts: qarchiver

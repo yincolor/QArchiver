@@ -193,7 +193,7 @@ git push origin 2.4.1
 
 | 依赖 | 是否必需 | 说明 |
 | --- | --- | --- |
-| Qt 6.4+（Core / Gui / Widgets / Concurrent / Svg） | 必需 | `qt6-base-dev (>= 6.4)`、`qt6-svg-dev (>= 6.4)`；`Svg` 用于 `QSvgRenderer` 渲染 SVG 缩略图 |
+| Qt 6.4+（Core / Gui / Widgets / Concurrent / Network / Svg） | 必需 | `qt6-base-dev (>= 6.4)`、`qt6-svg-dev (>= 6.4)`；`Network` 用于检查更新，`Svg` 用于 `QSvgRenderer` 渲染 SVG 缩略图 |
 | Qt LinguistTools（lupdate/lrelease） | 必需 | `qt6-tools-dev (>= 6.4)`，翻译在构建时编译 |
 | CMake 3.20+、GCC 12+/Clang 15+（C++20） | 必需 | |
 | libarchive 3.4+（开发头文件） | 可选（默认启用） | `libarchive-dev`；缺失时仅 WARNING，自动退回纯命令行后端 |
@@ -207,7 +207,9 @@ git push origin 2.4.1
 | zstd 1.5.7 | 已内置 | 源码位于 `third_party/zstd/`（BSD-3-Clause），静态编译进程序；负责 `.zst` 与 `.tar.zst` 的 zstd 流压缩、解压和完整性校验 |
 | rar 命令 | 可选 | 系统安装后才会启用 RAR 创建与 RAR 分卷创建；可用 `QARCHIVER_RAR_PATH` 指定路径 |
 | libarchive13 | 启用 libarchive 时必需 | 程序加载的是构建时探测到的共享库 |
+| Qt Network 运行库 | 必需 | `libqt6network6`，用于“检查更新”；链接后由 `${shlibs:Depends}` 自动声明，`debian/control` 中另行显式固定，避免 APM 等精简转换环境漏装导致启动时报 `libQt6Network.so.6` 找不到 |
 | Qt SVG 运行库 | 必需 | `libqt6svg6`，用于渲染 SVG 缩略图；链接后由 `${shlibs:Depends}` 自动声明。Windows 由 `windeployqt` 部署 `Qt6Svg.dll` |
+| qt6-wayland | Wayland 会话必需 | 提供 Qt 的 Wayland QPA 平台插件；该插件是运行时动态加载的，`dh_shlibdeps` 不会自动带出。缺失时在强制 Wayland 的平台（如 GXDE 25、APM 容器）会在启动阶段退出 |
 | qt6-translations-l10n | 可选 | 提供 `qtbase_<lang>.qm`，用于本地化标准对话框按钮与文件对话框；缺失时应用自身文本仍会翻译 |
 
 构建时会把当前架构的 7-Zip 辅助程序复制到可执行文件旁的 `7zip/`

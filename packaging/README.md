@@ -42,7 +42,8 @@ dpkg-buildpackage -us -uc -b
 
 | 能力 | 依赖 | Debian/Ubuntu 包 | 备注 |
 | --- | --- | --- | --- |
-| 启动 | Qt 6 运行库 | `libqt6core6`, `libqt6gui6`, `libqt6widgets6`, `libqt6concurrent6` | 由 dh_shlibdeps 自动生成，通常不用手写 |
+| 启动 | Qt 6 运行库 | `libqt6core6`, `libqt6gui6`, `libqt6widgets6`, `libqt6concurrent6`, `libqt6network6` | 由 dh_shlibdeps 自动生成；其中 `libqt6network6` 还在 `debian/control` 中显式声明，避免 APM 等精简转换环境漏装后在启动时报缺少 `libQt6Network.so.6` |
+| Wayland 会话启动 | Qt 6 Wayland 平台插件 | `qt6-wayland` | QPA 插件是运行时动态加载的，dh_shlibdeps 不会带出；容器/精简 rootfs 里缺它时，`QT_QPA_PLATFORM=wayland` 会让应用在插件初始化阶段直接退出 |
 | SVG 缩略图 | Qt SVG 运行库 | `libqt6svg6` | 构建时链接 Qt6::Svg；由 dh_shlibdeps 自动生成 |
 | 读取 zip / 明文 7z / tar 系 / gz|bz2|xz | libarchive（可选） | `libarchive13` / `libarchive13t64` | 构建时链接，启用时运行期必须声明 |
 | 7z / zip / tar 系读写、纯流、RAR 只读 | 内置 7-Zip | 无（随包安装） | 安装到 `/usr/libexec/qarchiver/7zip/7zzs`，不要额外声明 `7zip` / `tar` / `unrar` 依赖 |
@@ -57,14 +58,18 @@ dpkg-buildpackage -us -uc -b
   用于 WebP/TIFF 等其他图片格式。
 - 打 AppImage / Flatpak 时请确认 `libexec/qarchiver/7zip/7zzs` 被包含进包；
   tar 与 RAR 读取都由该内置程序完成，不需要宿主机安装 `tar` / `unrar`。
+- APM 转换（`amber-pm-convert`）只把基础环境中缺失的依赖打进应用层。请使用
+  带有 Qt 6 运行库的基础环境（`amber-pm-trixie` 13.10.12 起已包含
+  `libqt6network6` 与 `qt6-wayland`）；若基础环境更旧，请先更新基础环境，
+  或确认转换日志确实把 `libqt6network6` 安装进了应用层。
 
 ## Debian 控制文件片段
 
 ```text
 Package: yincolor.qarchiver
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Recommends: qt6-translations-l10n, qt6-image-formats-plugins
+Depends: ${shlibs:Depends}, ${misc:Depends}, libqt6network6 (>= 6.4)
+Recommends: qt6-wayland, qt6-translations-l10n, qt6-image-formats-plugins
 Suggests: rar
 Conflicts: qarchiver
 Replaces: qarchiver
@@ -80,6 +85,11 @@ Description: Qt based archive manager
 `libarchive13t64`，因此不必把它写进 `Recommends`（否则 lintian 会报
 `duplicate-in-relation-field`）；若以 `-DQARCHIVER_USE_LIBARCHIVE=OFF` 构建，
 依赖列表里也不会出现它。
+
+`libqt6network6` 在 `debian/control` 中显式声明；`debian/rules` 通过
+`dh_shlibdeps -- -xlibqt6network6` 从自动生成的 `shlibs:Depends` 中去掉同名项，
+既避免 `duplicate-in-relation-field`，也保证只看源码 control 文件的转换流程
+能看到 Qt Network 运行库依赖。
 
 `Conflicts` / `Replaces: qarchiver` 用于包改名后的平滑升级：旧包与
 `yincolor.qarchiver` 安装同一批文件（`/usr/bin/QArchiver` 等），没有

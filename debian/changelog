@@ -1,3 +1,15 @@
+yincolor.qarchiver (2.5.3) unstable; urgency=medium
+
+  * Explicitly depend on libqt6network6 (>= 6.4): APM-converted packages could
+    fail at startup with "libQt6Network.so.6: cannot open shared object file"
+    when the conversion base omitted Qt Network.  debian/rules now skips the
+    duplicate dh_shlibdeps entry for that library.
+  * Recommend qt6-wayland so the dynamically loaded Wayland QPA plugin is
+    installed in Wayland sessions and minimal APM containers.
+  * Document the Qt Network runtime and Wayland QPA dependencies for packagers.
+
+ -- shenmo <shenmo@spark-app.store>  Mon, 28 Dec 2026 09:30:00 +0800
+
 yincolor.qarchiver (2.5.2) unstable; urgency=medium
 
   * One-click extraction now always opens the extracted directory, including

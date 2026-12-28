@@ -3,6 +3,21 @@
 All notable changes to QArchiver (小Q解压) are documented here.
 格式参考 Keep a Changelog；版本号遵循 Semantic Versioning。
 
+## [2.5.3] - 2026-12-28
+
+作者：shenmo <shenmo@spark-app.store>
+
+### Fixed / 修复
+
+- 显式声明 Qt Network 运行库 `libqt6network6 (>= 6.4)`：通过 APM 转换后的
+  精简环境若基础环境未带该库，应用会在启动时直接报
+  `libQt6Network.so.6: cannot open shared object file`；现在该依赖不再只靠
+  `dh_shlibdeps` 自动生成，打包文档也补充了运行期要求。
+- 修复在强制 `QT_QPA_PLATFORM=wayland` 的 Wayland 会话（如 GXDE 25）里、
+  通过 APM 容器启动时应用在 Qt 平台插件初始化阶段直接退出的问题。Qt 的 QPA
+  插件由 `qt6-wayland` 提供且是运行时动态加载的，`dh_shlibdeps` 不会带出；
+  `debian/control` 现以 `Recommends` 声明 `qt6-wayland`，打包说明也记录了这一点。
+
 ## [2.5.2] - 2026-12-27
 
 作者：shenmo <shenmo@spark-app.store>
@@ -455,6 +470,7 @@ All notable changes to QArchiver (小Q解压) are documented here.
 [2.4.0]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.0
 [2.4.1]: https://github.com/shenmo7192/QArchiver/releases/tag/v2.4.1
 [2.5.1]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.1
+[2.5.3]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.3
 [2.5.2]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.2
 [2.5.0]: https://github.com/yincolor/QArchiver/releases/tag/v2.5.0
 [2.4.3]: https://github.com/yincolor/QArchiver/releases/tag/v2.4.3
