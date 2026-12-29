@@ -9,10 +9,9 @@ All notable changes to QArchiver (小Q解压) are documented here.
 
 ### Fixed / 修复
 
-- 显式声明 Qt Network 运行库 `libqt6network6 (>= 6.4)`：通过 APM 转换后的
-  精简环境若基础环境未带该库，应用会在启动时直接报
-  `libQt6Network.so.6: cannot open shared object file`；现在该依赖不再只靠
-  `dh_shlibdeps` 自动生成，打包文档也补充了运行期要求。
+- 移除对 Qt Network 运行库 `libqt6network6` 的显式强制依赖：恢复由
+  `${shlibs:Depends}` 按实际链接自动生成，并移除 `debian/rules` 中为此
+  跳过 `dh_shlibdeps` 的覆盖；打包文档同步更正。
 - 修复在强制 `QT_QPA_PLATFORM=wayland` 的 Wayland 会话（如 GXDE 25）里、
   通过 APM 容器启动时应用在 Qt 平台插件初始化阶段直接退出的问题。Qt 的 QPA
   插件由 `qt6-wayland` 提供且是运行时动态加载的，`dh_shlibdeps` 不会带出；

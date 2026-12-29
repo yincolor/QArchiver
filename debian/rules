@@ -18,13 +18,5 @@ override_dh_auto_test:
 	# 上游测试需要 Qt6::Test 与 7-Zip 辅助程序；Debian 打包在 CI 中运行，
 	# 不在软件包构建阶段执行。
 
-override_dh_shlibdeps:
-	# libqt6network6 在 debian/control 中显式声明（APM/精简环境转换时
-	# 需要明确看到它），这里跳过自动生成，避免 binary control 重复。
-	# libqt6network6 is declared explicitly in debian/control so conversion
-	# pipelines that inspect the source control file see it; skip the
-	# automatically generated entry to keep the binary control duplicate-free.
-	dh_shlibdeps -- -xlibqt6network6
-
 override_dh_auto_install:
 	dh_auto_install --destdir=debian/yincolor.qarchiver
